@@ -629,6 +629,22 @@
     return mesh;
   }
 
+  // 橢圓輪廓點（給 addExtrude 用）：半徑 rx／rz、中心 cx／cz
+  function ovalPts(rx, rz, cx = 0, cz = 0, seg = 32) {
+    const a = [];
+    for (let i = 0; i < seg; i++) { const t = i / seg * Math.PI * 2; a.push([cx + Math.cos(t) * rx, cz + Math.sin(t) * rz]); }
+    return a;
+  }
+  // 圓角矩形輪廓點：寬 w、深 d、圓角半徑 r、中心 cx／cz
+  function roundRectPts(w, d, r, cx = 0, cz = 0, seg = 6) {
+    r = Math.max(0.5, Math.min(r, w / 2 - 0.5, d / 2 - 0.5));
+    const hw = w / 2 - r, hd = d / 2 - r, pts = [];
+    [[hw, hd, 0], [-hw, hd, Math.PI / 2], [-hw, -hd, Math.PI], [hw, -hd, -Math.PI / 2]].forEach(([ox, oz, a0]) => {
+      for (let i = 0; i <= seg; i++) { const t = a0 + i / seg * Math.PI / 2; pts.push([cx + ox + Math.cos(t) * r, cz + oz + Math.sin(t) * r]); }
+    });
+    return pts;
+  }
+
   /* ---------- 門片 ---------- */
   function styleOf(cab) { return D.DOOR_STYLES.find(s => s.id === cab.doorStyle) || D.DOOR_STYLES[0]; }
 
@@ -1495,15 +1511,22 @@
       return;
     }
     if (cab.at === 'toilet') {
-      // 馬桶：水箱＋座體＋便座蓋（壁掛式無水箱底座）
-      const tankD = Math.min(200, d * 0.28), tankH = Math.min(380, h * 0.48), seatH = Math.max(380, h - tankH);
-      addBox(g, w * 0.92, tankH, tankD, 0, y0 + h - tankH / 2, -d / 2 + tankD / 2, white);
-      addBox(g, w * 0.8, seatH * 0.85, d - tankD - 10, 0, y0 + seatH * 0.85 / 2, (tankD) / 2 + 5, white);
-      cyl(g, w * 0.46, seatH * 0.15, 0, y0 + seatH * 0.925, d / 2 - w * 0.46 - 20, white, 24).scale.z = (d - tankD - 40) / (w * 0.92);
-      addBox(g, w * 0.86, 20, 24, 0, y0 + seatH + 10, -d / 2 + tankD + 12, white);
+      // 馬桶：圓弧造型（一體式）＝圓角水箱＋橢圓裙身座體＋橢圓便座與上蓋
+      const tankD = Math.min(230, d * 0.3), seatTop = Math.min(430, h * 0.56);
+      const bowlRz = (d - tankD) / 2 - 10, bowlCz = -d / 2 + tankD + bowlRz;   // 座體橢圓（往前）
+      // 水箱：圓角方柱，落地到頂（一體式裙身），正面朝下彎的圓角
+      addExtrude(g, roundRectPts(w * 0.9, tankD, Math.min(w * 0.9, tankD) * 0.28, 0, -d / 2 + tankD / 2, 5), h, white, y0);
+      // 水箱上蓋（微凸）
+      addExtrude(g, roundRectPts(w * 0.94, tankD + 8, Math.min(w, tankD) * 0.3, 0, -d / 2 + tankD / 2, 5), 24, white, y0 + h);
+      // 座體裙身：橢圓柱，落地到座面高
+      addExtrude(g, ovalPts(w * 0.47, bowlRz + 8, 0, bowlCz, 36), seatTop, white, y0);
+      // 便座（環）＋上蓋
+      addExtrude(g, ovalPts(w * 0.47, bowlRz + 14, 0, bowlCz, 36), 26, white, y0 + seatTop);
+      const seatIn = ovalPts(w * 0.3, bowlRz * 0.62, 0, bowlCz + bowlRz * 0.12, 32);
+      addExtrude(g, seatIn, 3, applMat('window'), y0 + seatTop + 3);   // 內緣開口（深色薄盤示意）
       return;
     }
-    if (cab.at === 'seat') { cyl(g, w / 2, h, 0, y0 + h / 2, 0, white, 24).scale.z = d / w; return; }
+    if (cab.at === 'seat') { cyl(g, w / 2, h, 0, y0 + h / 2, 0, white, 36).scale.z = d / w; return; }
     if (cab.at === 'washbasin') {
       // 臉盆：外殼＋內凹（用深色薄盤表示）
       const wall = cab.mount === 'wall';
