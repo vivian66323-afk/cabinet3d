@@ -7,7 +7,7 @@
   const deg = Math.PI / 180;
 
   let renderer, scene, persp, ortho, camera, controls, container, overlay;
-  let roomGroup = null, roomGroups = [], cabGroup, helperGroup, grid, axes, ghost = null, selBox = null;   // roomGroups：本樓層每個房間一個 group；roomGroup＝目前編輯中的房間
+  let roomGroup = null, roomGroups = [], cabGroup, refGroup, helperGroup, grid, axes, ghost = null, selBox = null;   // roomGroups：本樓層每個房間一個 group；roomGroup＝目前編輯中的房間
   const allRooms = () => { const st = App.state; return st ? (st.rooms && st.rooms.length ? st.rooms : (st.room ? [st.room] : [])) : []; };
   const roomMeshes = () => roomGroups.flatMap(g => g.children);
   const cabObjs = new Map();
@@ -84,6 +84,7 @@
     scene.add(axes);
 
     cabGroup = new THREE.Group(); scene.add(cabGroup);
+    refGroup = new THREE.Group(); refGroup.name = 'refModels'; scene.add(refGroup);   // 匯入的 3D 參考模型（僅供對照，不計入點選、不存進專案）
     helperGroup = new THREE.Group(); scene.add(helperGroup);
 
     raycaster = new THREE.Raycaster();
@@ -197,9 +198,11 @@
     roomGroups.forEach(g => box.expandByObject(g));
     if (!roomGroups.length && underlayGroup) box.expandByObject(underlayGroup);
     cabGroup.children.forEach(c => box.expandByObject(c));
+    if (refGroup) refGroup.children.forEach(c => { if (c.visible) box.expandByObject(c); });   // 參考模型也納入「縮放全部」
     if (box.isEmpty()) box.set(new THREE.Vector3(-3000, 0, -3000), new THREE.Vector3(3000, 2400, 3000));
     return box;
   }
+  V.refGroup = () => refGroup;
   // 計算讓外框剛好填滿畫面的相機距離（margin：四周留白比例）
   function fitDistance(box, d, margin = 1.08) {
     const c = box.getCenter(new THREE.Vector3());

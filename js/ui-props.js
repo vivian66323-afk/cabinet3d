@@ -143,6 +143,7 @@
       <div class="btn-row"><button class="btn small" data-a="floor-add">${icon('plus')}新增樓層</button></div>
       <p class="muted" style="font-size:11.5px;margin:6px 0 0">新樓層會沿用目前樓層的空間外框（不含門窗與櫃體）；報價、拆料清單、平立面圖會包含全部樓層。</p></div>`;
     html += window.Underlay ? window.Underlay.panel(st) : '';
+    html += window.RefModel ? window.RefModel.panel(st) : '';
     const rooms = st.rooms || [];
     html += `<div class="sec"><div class="sec-title">空間 <small>${rooms.length ? rooms.length + ' 個房間' : '模型空間由使用者自訂'}</small></div>`;
     if (rooms.length) {
@@ -508,6 +509,7 @@
         return;
       } }
     if (t.dataset.f && t.dataset.f.startsWith('ul-')) { window.Underlay.change(t.dataset.f, val); return; }
+    if (t.dataset.f && t.dataset.f.startsWith('rm-')) { window.RefModel.change(t.dataset.f, val, t.dataset); return; }
     if (t.dataset.sws) { UI.swSeries = val; UI.showProps(); return; }
     if (t.dataset.swb) { if (val === '__more') { UI.loadSwatches(); return; } UI.swBrand = val; UI.swSeries = 'all'; UI.showProps(); return; }
     // 專案層級
@@ -658,6 +660,7 @@
     if (a === 'room-rebuild-rect') { UI.roomDialog('replace'); return; }
     if (a === 'room-go') { App.setActiveRoom(+b.dataset.i); return; }
     if (a && a.startsWith('ul-')) { window.Underlay.click(a); return; }   // 門片列／層板／門窗的按鈕只有 data-ra／data-sa／data-oa，沒有 data-a
+    if (a && a.startsWith('rm-')) { window.RefModel.click(a, b.dataset); return; }
     if (a === 'room-line') { UI.action('line'); return; }
     if (a === 'room-rebuild-line') { UI.action('line', 'replace'); return; }
     if (a === 'room-del') {   // 刪除整個房間：連房間裡的櫃體／家具
