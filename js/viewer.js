@@ -203,6 +203,7 @@
     return box;
   }
   V.refGroup = () => refGroup;
+  V.buildParts = () => ({ rooms: roomGroups, cabs: cabObjs });   // 建造動畫（js/buildplay.js）用：目前畫面上的房間群組與各櫃體物件
   // 計算讓外框剛好填滿畫面的相機距離（margin：四周留白比例）
   function fitDistance(box, d, margin = 1.08) {
     const c = box.getCenter(new THREE.Vector3());
