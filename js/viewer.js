@@ -103,6 +103,9 @@
     cvs.addEventListener('drop', e => { e.preventDefault(); if (V.tool === 'place') { setMouse(e); updateGhost(); commitPlace(); } });
     new ResizeObserver(resize).observe(el);
     window.addEventListener('resize', resize);
+    window.addEventListener('keydown', walkKey);
+    window.addEventListener('keyup', walkKey);
+    buildWalkBtn();
     resize();
     animate();
   };
@@ -129,6 +132,7 @@
     const cv = renderer.domElement;
     if (container.clientWidth && container.clientHeight && (Math.abs(cv.clientWidth - container.clientWidth) > 1 || Math.abs(cv.clientHeight - container.clientHeight) > 1)) resize();
     tween();
+    if (walk.on) walkTick();
     updateWalls();
     renderer.render(scene, camera);
     updateLabels();
@@ -193,6 +197,135 @@
     return [(q.x + 1) / 2 * r.width, (1 - q.y) / 2 * r.height];
   };
 
+  /* ---------- 走進去（第一人稱漫遊，真實尺寸） ---------- */
+  const walk = { on: false, yaw: 0, pitch: 0, px: 0, py: 0, drag: false, keys: new Set(), eye: 1550, eyeY: 1550, box: null, prev: null, prevFov: 40, last: 0, hud: null };
+  let walkBtn = null;
+  V.walk = false;
+
+  function walkDir() {
+    const cp = Math.cos(walk.pitch);
+    return new THREE.Vector3(cp * Math.sin(walk.yaw), Math.sin(walk.pitch), cp * Math.cos(walk.yaw));
+  }
+  function walkApplyLook() {
+    const d = walkDir(), p = camera.position;
+    camera.up.set(0, 1, 0);
+    camera.lookAt(p.x + d.x, p.y + d.y, p.z + d.z);
+  }
+  function walkTick() {
+    const now = performance.now();
+    let dt = (now - walk.last) / 1000; walk.last = now;
+    if (dt > 0.05) dt = 0.05;
+    const k = walk.keys;
+    let f = (k.has('f') ? 1 : 0) - (k.has('b') ? 1 : 0);
+    let s = (k.has('r') ? 1 : 0) - (k.has('l') ? 1 : 0);
+    if (f || s) {
+      const fwd = new THREE.Vector3(Math.sin(walk.yaw), 0, Math.cos(walk.yaw));
+      const right = new THREE.Vector3(fwd.z, 0, -fwd.x);
+      const mv = new THREE.Vector3().addScaledVector(fwd, f).addScaledVector(right, s);
+      if (mv.lengthSq() > 0) mv.normalize();
+      const speed = (k.has('shift') ? 5200 : 2300) * dt, p = camera.position, b = walk.box, m = 120;
+      p.x = Math.max(b.min.x + m, Math.min(b.max.x - m, p.x + mv.x * speed));
+      p.z = Math.max(b.min.z + m, Math.min(b.max.z - m, p.z + mv.z * speed));
+      p.y = walk.eyeY;
+    }
+    walkApplyLook();
+  }
+  function walkPointerDown(e) {
+    if (e.button !== 0 && e.pointerType !== 'touch') return;
+    walk.drag = true; walk.px = e.clientX; walk.py = e.clientY;
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch (x) { /* 忽略 */ }
+    renderer.domElement.style.cursor = 'grabbing';
+  }
+  function walkPointerMove(e) {
+    if (!walk.drag) return;
+    walk.yaw -= (e.clientX - walk.px) * 0.005; walk.pitch -= (e.clientY - walk.py) * 0.005;
+    walk.px = e.clientX; walk.py = e.clientY;
+    const lim = 1.45; walk.pitch = Math.max(-lim, Math.min(lim, walk.pitch));
+    walkApplyLook();
+  }
+  function walkPointerUp() { walk.drag = false; if (walk.on) renderer.domElement.style.cursor = 'grab'; }
+  function walkKey(e) {
+    if (!walk.on) return;
+    const down = e.type === 'keydown';
+    if (e.key === 'Escape') { if (down) V.exitWalk(); return; }
+    const tn = (e.target && e.target.tagName) || '';
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(tn)) return;
+    if (e.key === 'Shift') { if (down) walk.keys.add('shift'); else walk.keys.delete('shift'); return; }
+    const map = { w: 'f', s: 'b', a: 'l', d: 'r', ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'l', ArrowRight: 'r' };
+    const m = map[e.key] || map[e.key.toLowerCase && e.key.toLowerCase()];
+    if (!m) return;
+    e.preventDefault();
+    if (down) walk.keys.add(m); else walk.keys.delete(m);
+  }
+  function buildWalkHud() {
+    if (walk.hud) return walk.hud;
+    const hud = document.createElement('div'); hud.className = 'walk-hud'; hud.hidden = true;
+    hud.innerHTML = '<div class="walk-top">🚶 走進去<span class="walk-tip">拖曳畫面看四周 · WASD／方向鍵移動 · Shift 加速</span><button class="walk-exit" data-wk="exit">離開 ✕</button></div>' +
+      '<div class="walk-pad"><button class="wk-up" data-wk="f">▲</button><button class="wk-left" data-wk="l">◀</button><button class="wk-right" data-wk="r">▶</button><button class="wk-down" data-wk="b">▼</button></div>';
+    container.appendChild(hud);
+    hud.querySelectorAll('[data-wk]').forEach(btn => {
+      const wk = btn.dataset.wk;
+      if (wk === 'exit') { btn.addEventListener('click', () => V.exitWalk()); return; }
+      const on = e => { e.preventDefault(); walk.keys.add(wk); };
+      const off = e => { e.preventDefault(); walk.keys.delete(wk); };
+      btn.addEventListener('pointerdown', on);
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, off));
+    });
+    walk.hud = hud; return hud;
+  }
+  function showWalkHud(on) {
+    buildWalkHud().hidden = !on;
+    if (walkBtn) { walkBtn.classList.toggle('on', on); walkBtn.textContent = on ? '離開走進去' : '🚶 走進去'; }
+  }
+  function buildWalkBtn() {
+    walkBtn = document.createElement('button');
+    walkBtn.className = 'walk-enter'; walkBtn.type = 'button';
+    walkBtn.textContent = '🚶 走進去';
+    walkBtn.title = '第一人稱走進空間，以真實尺寸環顧';
+    walkBtn.addEventListener('click', () => V.toggleWalk());
+    container.appendChild(walkBtn);
+  }
+  V.enterWalk = function () {
+    if (!roomGroups.length) { (App.toast || App.status)('請先建立空間，才能走進去'); return; }
+    if (camera === ortho) V.setProjection(false);
+    walk.prev = V.getCamera();
+    walk.prevFov = persp.fov;
+    const box = sceneBox(); walk.box = box;
+    const c = box.getCenter(new THREE.Vector3()), tgt = controls.target;
+    let sx = tgt.x, sz = tgt.z;
+    if (sx < box.min.x || sx > box.max.x) sx = c.x;
+    if (sz < box.min.z || sz > box.max.z) sz = c.z;
+    walk.eyeY = box.min.y + walk.eye;
+    const d = new THREE.Vector3().subVectors(controls.target, camera.position); d.y = 0;
+    if (d.lengthSq() < 1) d.set(0, 0, -1);
+    walk.yaw = Math.atan2(d.x, d.z); walk.pitch = 0;
+    persp.fov = 72; persp.near = 10; persp.updateProjectionMatrix();
+    camera.position.set(sx, walk.eyeY, sz);
+    controls.enabled = false;
+    walk.on = V.walk = true; walk.last = performance.now();
+    walk.keys.clear(); walk.drag = false;
+    renderer.domElement.style.cursor = 'grab';
+    walkApplyLook();
+    showWalkHud(true);
+    App.status && App.status('走進去：拖曳畫面看四周，WASD／方向鍵移動，Shift 加速，Esc 或「離開」退出');
+  };
+  function walkReset() {
+    if (!walk.on) return;
+    walk.on = V.walk = false; walk.keys.clear(); walk.drag = false;
+    persp.fov = walk.prevFov; persp.updateProjectionMatrix();
+    controls.enabled = true;
+    renderer.domElement.style.cursor = 'default';
+    showWalkHud(false);
+  }
+  V.walkOn = () => walk.on;
+  V.exitWalk = function () {
+    if (!walk.on) return;
+    walkReset();
+    if (walk.prev) V.setCamera(walk.prev, true);
+    App.status && App.status('已離開走進去模式');
+  };
+  V.toggleWalk = function () { walk.on ? V.exitWalk() : V.enterWalk(); };
+
   function sceneBox() {
     const box = new THREE.Box3();
     roomGroups.forEach(g => box.expandByObject(g));
@@ -244,6 +377,7 @@
     return { right: [-up[1], up[0]], up };              // 右＝上順時針轉 90°（y 向上的右手系：right = up × y）
   };
   V.zoomExtents = function (dirv, boxIn) {
+    walkReset();
     const box = boxIn || sceneBox();
     const d = dirv ? new THREE.Vector3(...dirv).normalize() : camera.position.clone().sub(controls.target).normalize();
     const fit = fitDistance(box, d);
@@ -267,6 +401,7 @@
     return { pos: c.clone().add(d.multiplyScalar(dist)).toArray().map(Math.round), target: c.toArray().map(Math.round), ortho: false, zoom: 1 };
   };
   V.setView = function (name) {
+    walkReset();
     const dirs = { iso: [1, 0.8, 1.15], top: [0, 1, 0.0001], front: [0, 0.0001, 1], back: [0, 0.0001, -1], left: [-1, 0.0001, 0], right: [1, 0.0001, 0] };
     V.zoomExtents(dirs[name]);
   };
@@ -274,6 +409,17 @@
   /* ---------- 牆面自動透明 ---------- */
   function updateWalls() {
     if (!roomGroups.length) return;
+    if (walk.on) {   // 走進去：室內要看到實心的牆與天花，不做自動透明
+      roomMeshes().forEach(m => {
+        if (m.userData.wallIndex != null) {
+          if (m.material.opacity !== 1) { m.material.opacity = 1; m.material.depthWrite = true; m.material.needsUpdate = true; }
+          m.children.forEach(c => { if (c.userData.wallEdge) c.visible = true; });
+        }
+        if (m.userData.ofWall != null) m.visible = true;
+        if (m.userData.ceilGroup) m.visible = V.ceilMode !== 'hide';
+      });
+      return;
+    }
     const cp = camera.position;
     const topView = camera.position.y - controls.target.y > 0.97 * camera.position.distanceTo(controls.target);
     const hidden = new Set();   // 已淡化的牆：房間 id + 牆序號（各房間的牆序號會重複）
@@ -931,6 +1077,7 @@
   let down = null, lastTap = null;
   V.touch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || false;
   function onDown(e) {
+    if (walk.on) { walkPointerDown(e); return; }
     if (e.button !== 0) return;
     if (e.pointerType === 'touch') {
       V.touch = true;
@@ -987,6 +1134,7 @@
     }
   }
   function onMove(e) {
+    if (walk.on) { walkPointerMove(e); return; }
     setMouse(e);
     if (cdrag) { ceilDragUpdate(); return; }
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > down.th) down.moved = true;
@@ -1007,12 +1155,14 @@
     }
   }
   function onUp() {
+    if (walk.on) { walkPointerUp(); return; }
     if (cdrag) { endCeilDrag(true); down = null; return; }
     if (grip.active) { endGrip(true); down = null; return; }
     if (move.active && move.drag) endMove(true);
     down = null;
   }
   function onDbl(e) {
+    if (walk.on) return;
     if (V.tool === 'line') {
       // 真正的快按兩下會在同一位置連點兩次（最後兩點重合）；兩個不同位置快速點擊不算完成
       const n = draw.pts.length, p = draw.pts[n - 1], q = draw.pts[n - 2];
