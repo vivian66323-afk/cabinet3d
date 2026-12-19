@@ -149,7 +149,9 @@
       const C = P(...ctr);
       Dr.cabTagMark(pg, C[0], C[1] + (c.hanging ? 4 : 0), v.no, c.hanging);   // 吊櫃編號略往下，避開下方地櫃編號
     });
-    return [...map.values()].map(v => ({ no: v.no, name: M().cabName(v.sample), color: Dr.cabColorStr(v.sample), count: v.count, hanging: v.sample.hanging }));
+    /* 明細表的高度印「總高」：落地櫃含踢腳（櫃身 2300＋踢腳 100 → H2400），不是只印櫃身 */
+    const nameOf = c => { const n = M().cabName(c); return (!c.hanging && c.kick && c.kind !== 'appl' && c.y > 0 && c.y <= 100) ? n.replace(/H\d+/, 'H' + Math.round(c.y + c.h)) : n; };
+    return [...map.values()].map(v => ({ no: v.no, name: nameOf(v.sample), color: Dr.cabColorStr(v.sample), count: v.count, hanging: v.sample.hanging }));
   };
   /* 立面索引符號（畫在平面圖上）：圓圈上半是立面編號、下半是那張立面圖的圖號，黑色三角指向觀看的牆面。
      c＝圓心（紙面 mm），dir＝指向牆面的單位向量 */
