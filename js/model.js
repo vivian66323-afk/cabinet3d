@@ -777,8 +777,9 @@
     const { w, d, h } = cab;
     const bm = getMat(cab.bodyColor, gOpt(cab, 'bodyColor'));
     const zb = -d / 2;
-    addBox(g, B, h, d, -w / 2 + B / 2, y0 + h / 2, 0, bm);
-    addBox(g, B, h, d, w / 2 - B / 2, y0 + h / 2, 0, bm);
+    /* noSideL／noSideR：不做左／右側板，和隔壁櫃相通（例：更衣室轉角的 L 形吊衣區，中間不要隔板） */
+    if (!cab.noSideL) addBox(g, B, h, d, -w / 2 + B / 2, y0 + h / 2, 0, bm);
+    if (!cab.noSideR) addBox(g, B, h, d, w / 2 - B / 2, y0 + h / 2, 0, bm);
     if (cab.hoodHang) {
       // 抽油煙機吊櫃：無頂板、無底板、無背板；前緣上下各一支、後緣上方一支 80mm 檔板（夾在左右側板中間）
       const R = SINK_RAIL;
