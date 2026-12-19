@@ -584,6 +584,24 @@
 
   // 本樓層全部房間（舊資料只有 room）
   Dr.roomsOf = st => (st.rooms && st.rooms.length ? st.rooms : (st.room ? [st.room] : []));
+  /* 平面類圖面的方向（0／90／180／270，順時針轉）：
+     入戶門固定在圖的下方；戶型是長條形（長邊 ≥ 短邊 1.5 倍）而且這樣擺長邊跟圖框的長邊不同向時，改成入戶門在左側，讓圖放得大。
+     入戶門＝樣式屬於入戶門類的門（單玄關門、雙玄關門、子母門、雙開大門…）。找不到入戶門就不轉。st.planRot 可手動指定。 */
+  Dr.ENTRY_STYLES = ['entry', 'entry2', 'mother', 'entrydouble', 'iron', 'fire'];
+  Dr.rotXZ = (deg, x, z) => { const c = [1, 0, -1, 0][deg / 90], s = [0, 1, 0, -1][deg / 90]; return [x * c - z * s, x * s + z * c]; };
+  Dr.planRot = function (st, pts, box) {
+    if (st.planRot != null && [0, 90, 180, 270].includes(+st.planRot)) return +st.planRot;
+    let n = null;
+    Dr.roomsOf(st).some(room => (room.walls || []).some((w, i) => { if (w.off || !(w.openings || []).some(op => op.type === 'door' && Dr.ENTRY_STYLES.includes(op.style))) return false; n = M().wallInfo(room, i).nOut; return true; }));
+    if (!n) return 0;
+    const toward = (tx, ty) => [0, 90, 180, 270].map(a => { const q = Dr.rotXZ(a, n[0], n[1]); return [a, q[0] * tx + q[1] * ty]; }).sort((a, b) => b[1] - a[1])[0][0];
+    const down = toward(0, 1);
+    if (!box || !pts || !pts.length) return down;
+    const q = pts.map(p => Dr.rotXZ(down, p[0], p[1])), xs = q.map(p => p[0]), zs = q.map(p => p[1]);
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...zs) - Math.min(...zs), bw = box.x1 - box.x0, bh = box.y1 - box.y0;
+    const long = Math.max(w, h) >= 1.5 * Math.min(w, h);
+    return long && (h > w) !== (bh > bw) ? toward(-1, 0) : down;
+  };
   // 平面圖（同一層的全部房間畫在同一張）
   Dr.plan = function (pg, st, box, opts = {}) {
     const rooms = Dr.roomsOf(st), CEIL = !!opts.ceiling, LAYER = opts.layer || 'ceiling';
@@ -591,8 +609,9 @@
     rooms.forEach(room => room.points.forEach((_, i) => { const wi = M().wallInfo(room, i); pts.push(wi.p, [wi.p[0] + wi.nOut[0] * room.thickness, wi.p[1] + wi.nOut[1] * room.thickness]); }));
     st.cabinets.forEach(c => Dr.cabWorldPoly(c).forEach(p => pts.push(p)));
     if (!pts.length) return null;
+    const ROT = opts.strip ? 0 : Dr.planRot(st, pts, box);   // 圖面方向：入戶門朝下（見 Dr.planRot）
     let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
-    pts.forEach(([x, z]) => { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); });
+    pts.forEach(p => { const [x, z] = Dr.rotXZ(ROT, p[0], p[1]); minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); });
     const margin = 900;
     // opts.strip = { P, s, clip:[x,y,w,h] }：用呼叫端給的座標轉換畫局部平面（立面圖上方那一條），不畫標註、標籤與圖例
     const SP = opts.strip || null;
@@ -600,7 +619,7 @@
     const s = SP ? SP.s : Dr.fitScale(maxx - minx + 2 * margin, maxz - minz + 2 * margin, box.x1 - box.x0, box.y1 - box.y0);
     const cx = SP ? 0 : (box.x0 + box.x1) / 2, cy = SP ? 0 : (box.y0 + box.y1) / 2;
     const mx = (minx + maxx) / 2, mz = (minz + maxz) / 2;
-    const P = SP ? SP.P : (x, z) => [cx + (x - mx) / s, cy + (z - mz) / s];
+    const P = SP ? SP.P : (x, z) => { const q = Dr.rotXZ(ROT, x, z); return [cx + (q[0] - mx) / s, cy + (q[1] - mz) / s]; };
     const g = pg.g, k = pg.k;
     if (SP) { g.save(); g.beginPath(); g.rect(SP.clip[0] * k, SP.clip[1] * k, SP.clip[2] * k, SP.clip[3] * k); g.clip(); }
     const poly = (arr, fill, stroke, w, dash) => {
@@ -664,7 +683,7 @@
             g.arc(A[0] * k, A[1] * k, r * k, a0, a0 + d, d < 0); g.stroke(); g.setLineDash([]);
           }
         });
-        if (SP) return;
+        if (SP || opts.clean) return;   // opts.clean＝乾淨版平面圖：不畫牆長標註、牆面編號、立面索引
         // 牆長標註
         const offMM = (T + 420) / s;
         const A = P(...wi.p), Bq = P(...wi.q);
@@ -746,7 +765,7 @@
     const lx = box.x0 + 2, ly = box.y1 - 12;
     pg.rect(lx, ly, 6, 3.5, { fill: '#ffffff', w: 0.3, color: Dr.PEN.ink }); pg.text(lx + 8, ly + 3, '地櫃 / 高櫃', { size: 6.5 });
     pg.rect(lx + 44, ly, 6, 3.5, { w: 0.3, color: Dr.PEN.mid, dash: [1.2, 0.8] }); pg.line(lx + 44, ly, lx + 50, ly + 3.5, 0.15, Dr.PEN.grey); pg.line(lx + 44, ly + 3.5, lx + 50, ly, 0.15, Dr.PEN.grey); pg.text(lx + 52, ly + 3, '吊櫃（虛線）', { size: 6.5 });
-    pg.rect(lx + 76, ly, 6, 3.5, { fill: Dr.PEN.wallLock, w: 0.25 }); pg.text(lx + 84, ly + 3, '已鎖定牆面', { size: 6.5 });
+    if (!opts.clean) { pg.rect(lx + 76, ly, 6, 3.5, { fill: Dr.PEN.wallLock, w: 0.25 }); pg.text(lx + 84, ly + 3, '已鎖定牆面', { size: 6.5 }); }
     pg.text(lx, ly + 9, `比例 1:${s}　單位 cm${st.room ? '　地板：' + M().floorDef(st.room).name : ''}`, { size: 6.5, color: '#69727d' });
     return s;
   };

@@ -16,16 +16,16 @@
 
   Ex.run = async function (kind) {
     const st = App.state;
-    const need = { quote: 'cab', views: 'cab', dae: 'any', renders: 'any', plans: 'any', cutlist: 'cab', dxf: 'any' }[kind];
+    const need = { quote: 'cab', views: 'cab', dae: 'any', renders: 'any', plans: 'any', cleanplan: 'any', cutlist: 'cab', dxf: 'any' }[kind];
     const allCount = P().floorsOf(st).reduce((a, f) => a + f.cabinets.length, 0);
     if (need === 'cab' && !allCount) { App.ui.alert('無法匯出', '空間中尚無系統櫃，請先從左側型錄取用。'); return; }
     if (need === 'any' && !allCount && !P().floorsOf(st).some((f, i) => i === st.floor ? st.room : (st.floors[i] || {}).room)) { App.ui.alert('無法匯出', '尚未建立空間或放置櫃體。'); return; }
-    if ((kind === 'quote' || kind === 'views' || kind === 'plans') && !window.jspdf) { App.ui.alert('PDF 元件未載入', '請確認網路連線（jsPDF 由 CDN 載入）後重新整理頁面。'); return; }
+    if ((kind === 'quote' || kind === 'views' || kind === 'plans' || kind === 'cleanplan') && !window.jspdf) { App.ui.alert('PDF 元件未載入', '請確認網路連線（jsPDF 由 CDN 載入）後重新整理頁面。'); return; }
     if (kind === 'dxf' && window.Lazy && !(await window.Lazy.ensure('dxf', '載入 DXF 模組…'))) return;
     await window.Drawings.ready();
     // DXF 要先問選項，忙碌遮罩由 Ex.dxf 自己在對話框關掉後才開
     if (kind !== 'dxf') {
-      App.busy(true, { quote: '產生報價單…', dae: '輸出 3D 模型…', renders: '渲染場景…', views: '繪製三視圖…', plans: '繪製平面及立面圖…', cutlist: '產生拆料清單…' }[kind]);
+      App.busy(true, { quote: '產生報價單…', dae: '輸出 3D 模型…', renders: '渲染場景…', views: '繪製三視圖…', plans: '繪製平面及立面圖…', cleanplan: '繪製乾淨平面圖…', cutlist: '產生拆料清單…' }[kind]);
       await nextFrame();
     }
     try {
@@ -34,6 +34,7 @@
       if (kind === 'renders') await Ex.renders();
       if (kind === 'views') await Ex.viewsPDF();
       if (kind === 'plans') await Ex.plansPDF();
+      if (kind === 'cleanplan') await Ex.cleanPlanPDF();
       if (kind === 'cutlist') Ex.cutlistCSV();
       if (kind === 'dxf') await Ex.dxf();
     } catch (e) {
@@ -676,6 +677,29 @@ ${tris}</mesh></geometry>`);
     }
     if (!pages.length) { App.ui.alert('無法匯出', '各樓層都尚未建立空間或放置櫃體。'); return; }
     pagesToPDF(pages, `${safe(st0.name)}_平面圖及立面圖_${stamp()}`);
+  };
+  /* 乾淨平面圖：給業主或提案看的版本——只有牆、門窗、櫃體、家具、空間名稱，加上櫃體編號圈與圖旁的明細表；
+     不畫尺寸、牆面編號、立面索引。一層一張，方向同其他平面類圖面（入戶門在下方）。 */
+  Ex.cleanPlanPages = function () {
+    const st0 = App.state, pages = [], floors = App.floorList(), multi = floors.length > 1;
+    const use = floors.filter(fl => Dr().roomsOf(fl).length || (fl.cabinets || []).length);
+    use.forEach((fl, i) => {
+      const rooms = Dr().roomsOf(fl), st = { ...st0, room: fl.room || rooms[0] || null, rooms, cabinets: fl.cabinets || [] };
+      const title = (multi ? fl.name + ' ' : '') + '平面配置圖';
+      const pg = Dr().Page('landscape', 300, 'a3');
+      const box = Dr().frame(pg, title, info({ page: i + 1, pages: use.length }));
+      const s = Dr().plan(pg, st, { x0: box.x0 + 6, y0: box.y0 + 4, x1: box.x1 - 58, y1: box.y1 - 2 }, { externLabels: true, clean: true });
+      const my = legendFor(pg, st.cabinets, box.x1 - 54, box.y0 + 4);
+      cabSchedule(pg, pg._cabSchedule, box.x1 - 54, my + 5, box.y1 - 2);
+      Dr().frame(pg, title, info({ page: i + 1, pages: use.length, scale: s ? '1:' + s : '—' }));
+      pages.push(pg);
+    });
+    return pages;
+  };
+  Ex.cleanPlanPDF = async function () {
+    const pages = Ex.cleanPlanPages();
+    if (!pages.length) { App.ui.alert('無法匯出', '各樓層都尚未建立空間或放置櫃體。'); return; }
+    pagesToPDF(pages, `${safe(App.state.name)}_乾淨平面圖_${stamp()}`);
   };
   // 每個要出圖的立面的編號（與出圖時相同的順序：樓層 → 房間 → 面），給 3D 畫面上的立面符號顯示用。回傳 Map：房間 id + ':' + 面 key → 編號
   Ex.elevNumbers = function () {
