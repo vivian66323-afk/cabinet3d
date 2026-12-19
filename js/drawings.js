@@ -120,6 +120,37 @@
       pg.g.fillStyle = '#000000'; pg.g.beginPath(); pg.g.arc(n.x * pg.k, n.y * pg.k, 0.35 * pg.k, 0, Math.PI * 2); pg.g.fill();
     });
   };
+  /* 平面圖櫃體以小編號圈標示（圖面乾淨、不壓長字串），完整尺寸／門型／色號集中到圖旁的「櫃體明細表」。
+     相同規格（同品名＋同色號）的櫃體共用同一編號；回傳明細表資料給呼叫端畫表。 */
+  Dr.cabColorStr = function (c) {
+    if (c.kind === 'appl') return (D.byCode[c.code] || {}).finish === 'panel' ? (c.doorColor || '—') : '—';
+    if (c.kind === 'desk') return c.topColor || '';
+    const hasDoor = (c.fronts || []).some(r => !M().OPEN_ROW(r.t));
+    return `${c.bodyColor}${hasDoor && c.doorColor && c.doorColor !== c.bodyColor ? '/' + c.doorColor : ''}`;
+  };
+  Dr.cabTagMark = function (pg, x, y, no, hanging) {
+    const g = pg.g, k = pg.k, r = 2.4;
+    g.save();
+    g.beginPath(); g.arc(x * k, y * k, r * k, 0, Math.PI * 2);
+    g.fillStyle = '#ffffff'; g.fill();
+    g.lineWidth = 0.25 * k; g.strokeStyle = hanging ? Dr.PEN.mid : '#1f2328';
+    if (hanging) g.setLineDash([1.2 * k, 0.8 * k]);
+    g.stroke(); g.setLineDash([]); g.restore();
+    pg.text(x, y + 0.1, String(no), { size: 6, bold: true, color: hanging ? Dr.PEN.mid : '#1f2328', align: 'center', base: 'middle' });
+  };
+  Dr.planCabTags = function (pg, cabs, P) {
+    const map = new Map(); let no = 0;
+    cabs.forEach(c => {
+      const key = M().cabName(c) + '|' + Dr.cabColorStr(c);
+      if (!map.has(key)) map.set(key, { no: ++no, sample: c, count: 0 });
+      const v = map.get(key); v.count++;
+      const wp = Dr.cabWorldPoly(c);
+      const ctr = wp.reduce((a, p) => [a[0] + p[0] / wp.length, a[1] + p[1] / wp.length], [0, 0]);
+      const C = P(...ctr);
+      Dr.cabTagMark(pg, C[0], C[1] + (c.hanging ? 4 : 0), v.no, c.hanging);   // 吊櫃編號略往下，避開下方地櫃編號
+    });
+    return [...map.values()].map(v => ({ no: v.no, name: M().cabName(v.sample), color: Dr.cabColorStr(v.sample), count: v.count, hanging: v.sample.hanging }));
+  };
   /* 立面索引符號（畫在平面圖上）：圓圈上半是立面編號、下半是那張立面圖的圖號，黑色三角指向觀看的牆面。
      c＝圓心（紙面 mm），dir＝指向牆面的單位向量 */
   Dr.elevMark = function (pg, c, dir, no, sheet) {
@@ -679,6 +710,7 @@
     });
     if (SP) { g.restore(); return s; }
     // 型號標籤最後繪製，避免被吊櫃虛線覆蓋
+    if (opts.externLabels) { pg._cabSchedule = Dr.planCabTags(pg, cabs, P); } else
     cabs.forEach(c => {
       const wp = Dr.cabWorldPoly(c);
       const under = c.hanging && st.cabinets.some(o => !o.hanging && Math.hypot(o.x - c.x, o.z - c.z) < 300);

@@ -614,8 +614,9 @@ ${tris}</mesh></geometry>`);
     // 平面
     let pg = Dr().Page('landscape', 300, 'a3');
     let box = Dr().frame(pg, pre + '平面配置圖', info({ page: ++pno, pages: total }));
-    const s = Dr().plan(pg, st, { x0: box.x0 + 6, y0: box.y0 + 4, x1: box.x1 - 58, y1: box.y1 - 2 }, { elevIndex: (room, i) => elevIdx.get(room.id + ':w' + i) });
-    legendFor(pg, st.cabinets, box.x1 - 50, box.y0 + 4);
+    const s = Dr().plan(pg, st, { x0: box.x0 + 6, y0: box.y0 + 4, x1: box.x1 - 58, y1: box.y1 - 2 }, { elevIndex: (room, i) => elevIdx.get(room.id + ':w' + i), externLabels: true });
+    const my = legendFor(pg, st.cabinets, box.x1 - 54, box.y0 + 4);
+    cabSchedule(pg, pg._cabSchedule, box.x1 - 54, my + 5, box.y1 - 2);
     Dr().frame(pg, pre + '平面配置圖', info({ page: pno, pages: total, scale: s ? '1:' + s : '—' }));
     pages.push(pg);
     // 天花板配置圖
@@ -623,6 +624,9 @@ ${tris}</mesh></geometry>`);
       pg = Dr().Page('landscape', 300, 'a3');
       box = Dr().frame(pg, pre + '天花板配置圖', info({ page: ++pno, pages: total }));
       const s2 = Dr().plan(pg, st, { x0: box.x0 + 6, y0: box.y0 + 4, x1: box.x1 - 58, y1: box.y1 - 2 }, { ceiling: true });
+      // 材質說明表：放右下角，避開上方的天花板高層圖例
+      const mh = legendHeight(st.cabinets);
+      if (mh) legendFor(pg, st.cabinets, box.x1 - 54, Math.max(box.y0 + 60, box.y1 - mh - 4));
       Dr().frame(pg, pre + '天花板配置圖', info({ page: pno, pages: total, scale: s2 ? '1:' + s2 : '—' }));
       pages.push(pg);
       for (const [layer, title, grp] of [['lights', '燈具配置圖', 'light'], ['hvac', '空調設備配置圖', 'hvac'], ['power', '插座配置圖', 'power']]) {
@@ -660,7 +664,7 @@ ${tris}</mesh></geometry>`);
       const title = `${pre}${rpre}立面圖 ${eNo || ''}（${tag}${i.name}）${inside ? '　內部' : ''}`;
       box = Dr().frame(pg, title, info({ page: ++pno, pages: total, no: eNo }));
       const res = Dr().elevation(pg, st, i, { x0: box.x0 + 14, y0: box.y0 + 4, x1: box.x1 - 58, y1: box.y1 - 8 }, { inside });
-      legendFor(pg, res.cabs, box.x1 - 50, box.y0 + 44);
+      legendFor(pg, res.cabs, box.x1 - 54, box.y0 + 44);
       // 索引小圖
       keyPlan(pg, st, i, box.x1 - 40, box.y0 + 2, 34);
       pg.text(box.x0 + 2, box.y1 - 2, `從室內面向 ${tag}${i.name} 觀看　比例 1:${res.s}　單位 cm　${res.count ? res.count + ' 件櫃體' : '此牆面無靠牆櫃體'}`, { size: 6.5, color: '#69727d' });
@@ -683,13 +687,63 @@ ${tris}</mesh></geometry>`);
   function hasInside(st, i) {
     return Dr().wallCabinets(st, i).list.some(l => l.cab.kind !== 'appl' && l.cab.kind !== 'desk' && (l.cab.fronts || []).some(r => !window.Model.OPEN_ROW(r.t)));
   }
-  // 本頁使用色板圖例
-  function legendFor(pg, cabs, x, y) {
+  // 本頁材質說明表（色塊＋色號＋名稱＋用途），回傳表格底部 y
+  function legendFor(pg, cabs, x, y, o = {}) {
     const used = new Map();
     cabs.forEach(c => Dr().cabParts(c).forEach(([part, code]) => { if (!used.has(code)) used.set(code, new Set()); used.get(code).add(part); }));
-    if (!used.size) return;
-    pg.text(x, y, '色板', { size: 8, bold: true });
-    Dr().legend(pg, x, y + 2.5, [...used.entries()].slice(0, 14).map(([code, parts]) => [[...parts].join('・'), code]), { maxW: 36, sw: 8 });
+    if (!used.size) return y;
+    const rows = [...used.entries()].slice(0, o.max || 14);
+    const w = o.w || 50, sw = 12, rowH = 11;
+    pg.text(x, y, '材質說明表', { size: 9.5, bold: true }); y += 4.8;
+    pg.rect(x, y, w, 5.5, { fill: '#eef0f3', stroke: false });
+    pg.text(x + 1.5, y + 3.9, '色樣', { size: 6, color: '#69727d' });
+    pg.text(x + sw + 3, y + 3.9, '色號 · 名稱 · 用途', { size: 6, color: '#69727d' });
+    y += 6;
+    rows.forEach(([code, parts]) => {
+      Dr().swatch(pg, x, y + 0.5, sw, rowH - 3, code);
+      pg.text(x + sw + 3, y + 3.2, code, { size: 7, bold: true });
+      pg.text(x + sw + 3, y + 6.6, Dr().matName(code), { size: 6.5, maxW: w - sw - 4 });
+      pg.text(x + sw + 3, y + 9.6, '用途：' + [...parts].join('、'), { size: 5.8, color: '#69727d', maxW: w - sw - 4 });
+      pg.line(x, y + rowH - 0.4, x + w, y + rowH - 0.4, 0.1, '#c9ced4');
+      y += rowH;
+    });
+    return y;
+  }
+  // 材質說明表的估計高度（列數）
+  function legendHeight(cabs, o = {}) {
+    const codes = new Set();
+    cabs.forEach(c => Dr().cabParts(c).forEach(([, code]) => codes.add(code)));
+    const n = Math.min(codes.size, o.max || 14);
+    return n ? 10.8 + n * 11 : 0;
+  }
+  // 櫃體明細表：平面圖上以小編號圈標櫃體，這裡列出每個編號的尺寸／門型／色號／數量。yMax 為可用底界。
+  function cabSchedule(pg, sched, x, y, yMax) {
+    if (!sched || !sched.length) return y;
+    const Dr2 = Dr(), w = 52;
+    pg.text(x, y, '櫃體明細表', { size: 9.5, bold: true }); y += 4.6;
+    pg.rect(x, y, w, 5, { fill: '#eef0f3', stroke: false });
+    pg.text(x + 1, y + 3.5, '編號', { size: 5.2, color: '#69727d' });
+    pg.text(x + 9, y + 3.5, '尺寸 / 門型', { size: 5.2, color: '#69727d' });
+    pg.text(x + 39, y + 3.5, '色號', { size: 5.2, color: '#69727d' });
+    pg.text(x + w - 1, y + 3.5, '數', { size: 5.2, color: '#69727d', align: 'right' });
+    y += 5.5;
+    sched.forEach(r => {
+      const parts = String(r.name).split('-'), dim = parts[0], typ = parts.slice(1).join('-');
+      const rowH = typ ? 7.3 : 5.2;
+      if (yMax && y + rowH > yMax) return;   // 超出頁面就不再畫（避免壓到標題欄）
+      const g = pg.g, k = pg.k;
+      g.save(); g.beginPath(); g.arc((x + 3) * k, (y + 2.4) * k, 2.2 * k, 0, Math.PI * 2);
+      g.fillStyle = '#fff'; g.fill(); g.lineWidth = 0.22 * k; g.strokeStyle = r.hanging ? Dr2.PEN.mid : '#1f2328';
+      if (r.hanging) g.setLineDash([1 * k, 0.7 * k]); g.stroke(); g.setLineDash([]); g.restore();
+      pg.text(x + 3, y + 2.5, String(r.no), { size: 5.5, bold: true, align: 'center', base: 'middle', color: r.hanging ? Dr2.PEN.mid : '#1f2328' });
+      pg.text(x + 9, y + 2.4, dim, { size: 5.6, bold: true, maxW: 29 });
+      if (typ) pg.text(x + 9, y + 5.3, typ, { size: 5.2, color: '#475467', maxW: 29 });
+      pg.text(x + 39, y + 2.4, r.color, { size: 5.3, maxW: 11 });
+      pg.text(x + w - 1, y + 2.4, String(r.count), { size: 5.8, align: 'right' });
+      pg.line(x, y + rowH - 0.4, x + w, y + rowH - 0.4, 0.1, '#d6dae0');
+      y += rowH;
+    });
+    return y;
   }
   function keyPlan(pg, st, idx, x, y, size) {
     const r = st.room; if (!r) return;
