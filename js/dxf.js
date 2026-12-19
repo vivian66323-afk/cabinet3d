@@ -639,7 +639,8 @@
     rooms.forEach((room, ri) => {   // 同一層全部房間畫在同一張平面
       const n = room.points.length, t = room.thickness;
       const wtag = rooms.length > 1 ? (ri + 1) + '-' : '';
-      if (rooms.length > 1 && opt.labels !== false) { const c = T(room.points.reduce((a, q) => [a[0] + q[0] / n, a[1] + q[1] / n], [0, 0])); doc.text(c[0], c[1], p(3), room.name || '', { align: 'c', valign: 'mid' }); }
+      if (opt.labels !== false && room.labels && room.labels.length) room.labels.forEach(lb => { const c = T([lb.x, lb.z]); doc.text(c[0], c[1], p(3), lb.text || '', { align: 'c', valign: 'mid' }); });
+      else if (rooms.length > 1 && opt.labels !== false) { const c = T(room.points.reduce((a, q) => [a[0] + q[0] / n, a[1] + q[1] / n], [0, 0])); doc.text(c[0], c[1], p(3), room.name || '', { align: 'c', valign: 'mid' }); }
       const inner = room.points.map(q => q);
       const outer = room.points.map((q, i) => {
         // 以相鄰兩牆外法線的交會點取外輪廓（直角空間下等同平移牆厚）

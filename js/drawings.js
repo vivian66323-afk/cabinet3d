@@ -711,7 +711,9 @@
           Dr.elevMark(pg, c, [(t[0] - c[0]) / dl, (t[1] - c[1]) / dl], ei.no, ei.sheet);
         });
       });
-      if (rooms.length > 1 && !CEIL && !SP) { const n = room.points.length, c = room.points.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]), C = P(c[0], c[1]); pg.text(C[0], C[1], room.name || '', { size: 7, bold: true, color: '#1f2328', align: 'center', base: 'middle' }); }
+      /* room.labels = [{ x, z, text, size }]：一個房間裡分好幾區（例：客廳＋主臥＋更衣室）時，各區名稱自己指定位置，取代房間中心那一個名稱 */
+      if (!CEIL && !SP && room.labels && room.labels.length) room.labels.forEach(lb => { const C = P(lb.x, lb.z); pg.text(C[0], C[1], lb.text || '', { size: lb.size || 7, bold: true, color: '#1f2328', align: 'center', base: 'middle' }); });
+      else if (rooms.length > 1 && !CEIL && !SP) { const n = room.points.length, c = room.points.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]), C = P(c[0], c[1]); pg.text(C[0], C[1], room.name || '', { size: 7, bold: true, color: '#1f2328', align: 'center', base: 'middle' }); }
     });
     // 樑柱：柱＝實心灰塊，樑＝紫色虛線框
     rooms.forEach(room => M().structBoxes(room).forEach(b => { if (b.s.kind === 'col') poly(b.poly, '#8d939b', '#1f2328', 0.35); else poly(b.poly, null, '#7b52ab', 0.3, [1.6, 1]); }));
