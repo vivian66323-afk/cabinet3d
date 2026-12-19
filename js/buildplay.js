@@ -61,20 +61,22 @@
     });
     // 櫃體：落地的先、吊櫃後；同一層由左到右
     const cabs = st.cabinets.slice().sort((a, b) => (a.hanging ? 1 : 0) - (b.hanging ? 1 : 0) || (a.y || 0) - (b.y || 0) || a.x - b.x || a.z - b.z);
+    // 畫面上只顯示平面圖的「編號 N」，不顯示型錄代號或型號（Vivian 2026-12-20）；沒編號的（不列入明細表）只寫櫃體／設備
+    const nos = window.Drawings && window.Drawings.cabNumbers ? window.Drawings.cabNumbers(st.cabinets) : new Map();
     cabs.forEach(cab => {
       const g = src.cabs.get(cab.id); if (!g) return;
-      const name = M().cabName(cab);
+      const no = nos.get(cab.id), name = no ? `編號 ${no}` : (cab.kind === 'appl' ? '設備' : '櫃體');
       if (cab.kind === 'appl') {
         const item = window.DATA && window.DATA.byCode ? window.DATA.byCode[cab.code] : null;
         const cat = (cab.group || (item && item.group)) === 'lamp' ? 'lamp' : 'furn';
-        push(cat, [g], name, `${CATS[cat][0]}｜${name}`);
+        push(cat, [g], name, name);
         return;
       }
       const kids = g.children.filter(hasMesh);
       const before = buckets.cab.length;
       kids.forEach(k => push('cab', [k], name));
       const n = buckets.cab.length - before;
-      if (n) buckets.cab[before].line = `系統櫃｜${name}，${n} 片`;
+      if (n) buckets.cab[before].line = `${name}｜${n} 片`;
     });
     const out = [];
     ['floor', 'wall', 'struct', 'opening', 'cab', 'furn', 'lamp', 'mep', 'ceil', 'other'].forEach(k => {

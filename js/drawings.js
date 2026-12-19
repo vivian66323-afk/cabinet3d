@@ -138,6 +138,13 @@
     g.stroke(); g.setLineDash([]); g.restore();
     pg.text(x, y + 0.1, String(no), { size: 6, bold: true, color: hanging ? Dr.PEN.mid : '#1f2328', align: 'center', base: 'middle' });
   };
+  /* 櫃體編號對照（cab.id → 平面圖上的編號）：和 planCabTags 同一套算法，給建造動畫等地方顯示「編號 N」用；不列入明細表的櫃體沒有編號 */
+  Dr.cabNumbers = function (cabs) {
+    const map = new Map(), out = new Map(); let no = 0;
+    const lay = c => c.hanging ? 3 : c.kind === 'appl' ? 2 : c.kind === 'desk' ? 1 : 0;   // 和 Dr.plan 同一個順序：地櫃 → 桌面 → 設備 → 吊櫃
+    cabs.filter(c => !c.noSched).sort((a, b) => lay(a) - lay(b)).forEach(c => { const key = M().cabName(c) + '|' + Dr.cabColorStr(c); if (!map.has(key)) map.set(key, ++no); out.set(c.id, map.get(key)); });
+    return out;
+  };
   Dr.planCabTags = function (pg, cabs, P) {
     const map = new Map(); let no = 0;
     cabs.forEach(c => {
