@@ -748,6 +748,7 @@
     });
     if (SP) { g.restore(); return s; }
     // 型號標籤最後繪製，避免被吊櫃虛線覆蓋
+    if (opts.noCabInfo) { /* 不放任何櫃體文字：編號圈、型號都不畫 */ } else
     if (opts.externLabels) { /* noSched＝不列入櫃體明細表（例如廚具），圖上也不放編號圈 */ pg._cabSchedule = Dr.planCabTags(pg, cabs.filter(c => !c.noSched), P); } else
     cabs.forEach(c => {
       const wp = Dr.cabWorldPoly(c);
@@ -782,8 +783,8 @@
     if (CEIL) { if (st.room && window.Ceiling) window.Ceiling.drawLegend(pg, st.room, box.x1 - 50, box.y0 + 4, LAYER); pg.text(box.x0 + 2, box.y1 - 3, `${{ ceiling: '天花板配置圖', lights: '燈具配置圖', hvac: '空調配置圖', power: '插座配置圖' }[LAYER]}　比例 1:${s}　單位 cm`, { size: 6.5, color: '#69727d' }); return s; }
     // 圖例
     const lx = box.x0 + 2, ly = box.y1 - 12;
-    pg.rect(lx, ly, 6, 3.5, { fill: '#ffffff', w: 0.3, color: Dr.PEN.ink }); pg.text(lx + 8, ly + 3, '地櫃 / 高櫃', { size: 6.5 });
-    pg.rect(lx + 44, ly, 6, 3.5, { w: 0.3, color: Dr.PEN.mid, dash: [1.2, 0.8] }); pg.line(lx + 44, ly, lx + 50, ly + 3.5, 0.15, Dr.PEN.grey); pg.line(lx + 44, ly + 3.5, lx + 50, ly, 0.15, Dr.PEN.grey); pg.text(lx + 52, ly + 3, '吊櫃（虛線）', { size: 6.5 });
+    if (!opts.noCabInfo) { pg.rect(lx, ly, 6, 3.5, { fill: '#ffffff', w: 0.3, color: Dr.PEN.ink }); pg.text(lx + 8, ly + 3, '地櫃 / 高櫃', { size: 6.5 });
+    pg.rect(lx + 44, ly, 6, 3.5, { w: 0.3, color: Dr.PEN.mid, dash: [1.2, 0.8] }); pg.line(lx + 44, ly, lx + 50, ly + 3.5, 0.15, Dr.PEN.grey); pg.line(lx + 44, ly + 3.5, lx + 50, ly, 0.15, Dr.PEN.grey); pg.text(lx + 52, ly + 3, '吊櫃（虛線）', { size: 6.5 }); }
     if (!opts.clean) { pg.rect(lx + 76, ly, 6, 3.5, { fill: Dr.PEN.wallLock, w: 0.25 }); pg.text(lx + 84, ly + 3, '已鎖定牆面', { size: 6.5 }); }
     pg.text(lx, ly + 9, `比例 1:${s}　單位 cm${st.room ? '　地板：' + M().floorDef(st.room).name : ''}`, { size: 6.5, color: '#69727d' });
     return s;
