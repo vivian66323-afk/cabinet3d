@@ -169,6 +169,8 @@
         if (lampsOn) { const cnt = Math.max(1, Math.round(L / 1500)); for (let k = 0; k < cnt; k++) { const t = (k + 0.5) / cnt; lights.push([a[0] + dx * t + nx * 80, y + 60, a[1] + dz * t + nz * 80, col, 350000]); } }
       }
     };
+    // 間接光光暈貼圖：靠牆最亮，往室內漸淡到透明
+    const glowTex = col => { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const x = cv.getContext('2d'), k = new THREE.Color(col), rgb = [k.r, k.g, k.b].map(v => Math.round(v * 255)).join(','); const gr = x.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(' + rgb + ',0.95)'); gr.addColorStop(0.45, 'rgba(' + rgb + ',0.55)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); x.fillStyle = gr; x.fillRect(0, 0, 4, 64); return new THREE.CanvasTexture(cv); };
     const holes = c.zones.filter(z => z.pts && z.pts.length >= 3 && !C.isLedge(z)).map(z => z.pts);   // 層板燈槽不挖天花
     // 點選標記：該段建出的物件都掛上 userData.ceilPick，3D 點選時用來找回是哪一塊天花／哪個設備
     const tag = (pk, fn) => { const k0 = g.children.length; fn(); for (let i = k0; i < g.children.length; i++) g.children[i].userData.ceilPick = pk; };
@@ -189,6 +191,17 @@
           if (L < 60) return;
           const m = addBox(g, L - 20, 14, 30, (a[0] + b[0]) / 2, zn.h + 30, (a[1] + b[1]) / 2, em, false); m.rotation.y = -Math.atan2(dz, dx);
           if (lampsOn) { const cnt = Math.max(1, Math.round(L / 1500)); for (let k = 0; k < cnt; k++) { const t = (k + 0.5) / cnt; lights.push([a[0] + dx * t, zn.h + 90, a[1] + dz * t, col, 350000]); } }
+          // 光暈：燈藏在層板上，人站在下面看不到燈條；在層板上方的天花板畫一片由亮到淡的暖色光，走進去才看得出這裡有間接光
+          {
+            const wl = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]) || 1, nx = (q[3][0] - q[0][0]) / wl, nz = (q[3][1] - q[0][1]) / wl, far = 750, yy = c.h - 3;
+            const P4 = [q[0], q[1], [q[2][0] + nx * far, q[2][1] + nz * far], [q[3][0] + nx * far, q[3][1] + nz * far]], vv = [0, 0, 1, 1];
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(P4.flatMap(p => [p[0], yy, p[1]]), 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(vv.flatMap((v, i) => [i === 0 || i === 3 ? 0 : 1, v]), 2));
+            geo.setIndex([0, 1, 2, 0, 2, 3]);
+            const gm = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: glowTex(col), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+            gm.renderOrder = 2; gm.userData.coveGlow = true; g.add(gm);
+          }
         });
       } else if (lower && zn.cove) {
         const cw = zn.coveW || 100, edges = zn.coveEdges || null;   // 燈槽寬、哪幾邊做燈槽（預設整圈）
