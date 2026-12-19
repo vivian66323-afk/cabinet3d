@@ -99,6 +99,7 @@
         <button class="btn primary" data-bp="replay">↻ 重新播放</button>
         <button class="btn" data-bp="stop">■ 停止</button>
         <span class="bp-speed">速度${Object.keys(SPEEDS).map(k => `<button class="btn" data-bp="speed" data-v="${k}">${SPEEDS[k][0]}</button>`).join('')}</span>
+        <button class="btn" data-bp="rec" title="直式錄影版面：畫面變成手機直式 9:16，只留模型、標題和字幕，客戶名稱不入鏡；可以直接錄成影片檔">▯ 直式錄影版面</button>
         <button class="btn" data-bp="exit">✕ 離開</button>
       </div>`;
     vp.appendChild(hud);
@@ -108,6 +109,7 @@
       if (a === 'replay') B.play();
       else if (a === 'stop') B.stop();
       else if (a === 'exit') B.exit();
+      else if (a === 'rec') setRec(true);
       else if (a === 'speed') { speed = b.dataset.v; try { localStorage.setItem('cab3d.bpspeed', speed); } catch (er) { /* 無痕 */ } syncHud(); if (playing) retime(); }
     });
     return hud;
@@ -119,6 +121,7 @@
     hud.querySelector('#bpCount').textContent = `構件 ${shown} / ${units.length}`;
     hud.querySelector('#bpLog').innerHTML = log.slice(-3).map(t => `<div>${t.replace(/[<&]/g, c => ({ '<': '&lt;', '&': '&amp;' }[c]))}</div>`).join('');
     hud.querySelector('#bpLog').hidden = !log.length;
+    syncStage();
   }
   function placeTag(u) {
     const tag = hud.querySelector('#bpTag');
@@ -160,11 +163,12 @@
     }
     for (let i = 0; i < shown - 60; i++) if (!units[i].done) { units[i].parts.forEach(p => setPart(p, 1)); units[i].done = true; }
     syncHud(); placeTag(units[shown - 1]);
-    if (shown >= units.length && !busy) { finish(`建造完成：共 ${units.length} 個構件`); return; }
+    if (shown >= units.length && !busy) { finish(`建造完成：共 ${units.length} 個構件`, true); return; }
     raf = requestAnimationFrame(tick);
   }
-  function finish(msg) {
+  function finish(msg, natural) {
     playing = false; if (raf) cancelAnimationFrame(raf); raf = 0;
+    if (recorder) { clearTimeout(recEnd); if (natural) recEnd = setTimeout(stopRec, 2000); else stopRec(); }   // 錄影中：蓋完多停 2 秒再收尾；中途停止就直接存檔
     restore();
     if (alive()) shown = units.length; else { units = []; shown = 0; }
     if (hud) { syncHud(); placeTag(null); }
@@ -193,12 +197,160 @@
   B.stop = function () { if (playing) finish('已停止，場景已還原'); };
   B.exit = function () {
     if (!active) return;
-    finish(); active = false; units = []; shown = 0; log.length = 0;
+    finish(); setRec(false); active = false; units = []; shown = 0; log.length = 0;
     document.getElementById('viewport').classList.remove('bp-on');
     if (hud) hud.hidden = true;
     if (window.UI && window.UI.syncToolbar) window.UI.syncToolbar();
   };
   B.toggle = function () { if (active) B.exit(); else B.play(); };
+
+  /* ---------- 直式錄影版面（9:16）----------
+     把 3D 畫面＋標題＋字幕合成到一張 1080×1920 的畫布上顯示：看到的就是錄到的，客戶名稱與左右面板都不入鏡。
+     可以用螢幕錄影，也可以按「錄成影片檔」直接下載。3D 視窗疊在畫布正下方，所以滑鼠照樣能轉動模型。 */
+  const RW = 1080, RH = 1920, RTOP = 330, RMH = 1260;
+  const FONT = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
+  const TXT = { title: '一片一片，把家蓋出來', cap: '每一片板材，都先在電腦裡蓋過一次' };
+  const getTxt = k => { try { const v = localStorage.getItem('cab3d.bprec.' + k); return v == null ? TXT[k] : v; } catch (e) { return TXT[k]; } };
+  const setTxt = (k, v) => { try { localStorage.setItem('cab3d.bprec.' + k, v); } catch (e) { /* 無痕 */ } };
+  let backdrop = null, stage = null, cv2 = null, cx = null, recOn = false, recRaf = 0, recorder = null, chunks = [], recEnd = 0, vpCss = null;
+
+  function ensureStage() {
+    if (stage) return stage;
+    stage = document.createElement('div'); stage.className = 'bp-stage';
+    const escA = t => t.replace(/[&"<]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;' }[c]));
+    stage.innerHTML = `
+      <canvas class="bp-stage-cv" width="${RW}" height="${RH}"></canvas>
+      <div class="bp-panel">
+        <h3>直式錄影版面（9:16）</h3>
+        <p>左邊畫面就是影片內容。滑鼠可以直接在模型上拖曳、滾輪，調整角度和遠近。</p>
+        <label>標題<input type="text" data-t="title" maxlength="24" value="${escA(getTxt('title'))}"></label>
+        <label>字幕<input type="text" data-t="cap" maxlength="30" value="${escA(getTxt('cap'))}"></label>
+        <div class="bp-row"><button class="btn primary" data-bp="record">● 錄成影片檔</button></div>
+        <p class="bp-note" id="bpRecNote">按下後會自動從頭播一次，蓋完自動下載影片檔。</p>
+        <div class="bp-row"><button class="btn" data-bp="replay">↻ 重新播放</button><button class="btn" data-bp="stop">■ 停止</button></div>
+        <div class="bp-row">速度${Object.keys(SPEEDS).map(k => `<button class="btn" data-bp="speed" data-v="${k}">${SPEEDS[k][0]}</button>`).join('')}</div>
+        <div class="bp-row"><button class="btn" data-bp="back">← 回一般版面</button><button class="btn" data-bp="exit">✕ 離開</button></div>
+      </div>`;
+    backdrop = document.createElement('div'); backdrop.className = 'bp-backdrop'; document.body.appendChild(backdrop);
+    document.body.appendChild(stage);
+    cv2 = stage.querySelector('canvas'); cx = cv2.getContext('2d');
+    stage.addEventListener('click', e => {
+      const b = e.target.closest('[data-bp]'); if (!b) return;
+      const a = b.dataset.bp;
+      if (a === 'record') B.record();
+      else if (a === 'replay') B.play();
+      else if (a === 'stop') B.stop();
+      else if (a === 'back') setRec(false);
+      else if (a === 'exit') B.exit();
+      else if (a === 'speed') { speed = b.dataset.v; try { localStorage.setItem('cab3d.bpspeed', speed); } catch (er) { /* 無痕 */ } syncHud(); if (playing) retime(); }
+    });
+    stage.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.t; if (k) setTxt(k, e.target.value); });
+    stage.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.key !== 'Escape') e.stopPropagation(); });   // 打字時不要觸發系統的快速鍵
+    window.addEventListener('resize', () => { if (recOn) layoutStage(); });
+    return stage;
+  }
+  function layoutStage() {
+    const vp = document.getElementById('viewport'), r = cv2.getBoundingClientRect();
+    vp.style.cssText = `position:fixed;left:${r.left}px;top:${r.top + r.height * RTOP / RH}px;width:${r.width}px;height:${r.height * RMH / RH}px;z-index:8999;`;
+  }
+  function syncStage() {
+    if (!stage || !recOn) return;
+    stage.querySelectorAll('[data-bp="speed"]').forEach(b => b.classList.toggle('primary', b.dataset.v === speed));
+    stage.querySelector('[data-bp="stop"]').disabled = !playing;
+    const rb = stage.querySelector('[data-bp="record"]');
+    rb.textContent = recorder ? '■ 結束錄影並存檔' : '● 錄成影片檔';
+    rb.classList.toggle('bp-recording', !!recorder);
+  }
+  function setRec(on) {
+    on = !!on; if (on === recOn) return;
+    const vp = document.getElementById('viewport');
+    if (on) {
+      if (!active) return;
+      ensureStage().hidden = false; backdrop.hidden = false; recOn = true;
+      vpCss = vp.style.cssText; layoutStage(); syncStage();
+      if (!recRaf) recRaf = requestAnimationFrame(recLoop);
+    } else {
+      if (recorder) stopRec();
+      recOn = false; if (recRaf) cancelAnimationFrame(recRaf); recRaf = 0;
+      vp.style.cssText = vpCss || ''; vpCss = null;
+      if (stage) { stage.hidden = true; backdrop.hidden = true; }
+    }
+  }
+  B.isRecLayout = () => recOn;
+  B.setRecLayout = setRec;
+
+  function fitText(t, size, weight, maxW) {
+    do { cx.font = `${weight} ${size}px ${FONT}`; if (cx.measureText(t).width <= maxW) break; size -= 2; } while (size > 20);
+  }
+  function pill(x, y, w, h, r, fill) { cx.beginPath(); cx.roundRect(x, y, w, h, r); cx.fillStyle = fill; cx.fill(); }
+  function drawStage() {
+    const src = document.querySelector('#viewport canvas');
+    cx.fillStyle = '#26211d'; cx.fillRect(0, 0, RW, RH);
+    if (src && src.width) cx.drawImage(src, 0, RTOP, RW, RMH);
+    cx.textAlign = 'center'; cx.textBaseline = 'alphabetic';
+    // 上方：品牌＋標題
+    cx.fillStyle = '#c9a45c'; cx.font = `500 32px ${FONT}`;
+    cx.fillText('菩 語 國 際 設 計　PURELY DESIGN', RW / 2, 128);
+    cx.fillStyle = '#ffffff'; fitText(getTxt('title'), 72, 700, RW - 120);
+    cx.fillText(getTxt('title'), RW / 2, 228);
+    cx.fillStyle = '#c9a45c'; cx.fillRect(RW / 2 - 60, 262, 120, 4);
+    // 構件計數
+    const total = units.length, cnt = `構件 ${shown} / ${total}`;
+    cx.font = `600 34px ${FONT}`; const cw = cx.measureText(cnt).width + 56;
+    pill(RW - cw - 28, RTOP + 26, cw, 62, 31, 'rgba(38,33,29,.86)');
+    cx.fillStyle = '#fff'; cx.fillText(cnt, RW - 28 - cw / 2, RTOP + 69);
+    // 跟著構件走的標籤：目前這個最清楚，前幾個不同名稱的慢慢淡掉
+    if (playing && shown) {
+      const vr = src.getBoundingClientRect(), seen = new Set(), list = [];
+      for (let i = shown - 1; i >= 0 && list.length < 4 && i > shown - 80; i--) { const u = units[i]; if (!seen.has(u.label)) { seen.add(u.label); list.push(u); } }
+      list.reverse().forEach((u, k) => {
+        const a = u.parts[0].anchor, q = V().project(a.x, a.y, a.z); if (q.behind) return;
+        const x = (q.x - vr.left) / vr.width * RW, y = RTOP + (q.y - vr.top) / vr.height * RMH;
+        if (y < RTOP + 10 || y > RTOP + RMH - 60) return;
+        const col = CATS[u.cat][1];
+        cx.globalAlpha = [1, 0.6, 0.4, 0.25][list.length - 1 - k];
+        cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + 30, y + 18); cx.lineTo(x + 16, y + 22); cx.lineTo(x + 9, y + 36); cx.closePath();
+        cx.fillStyle = col; cx.fill(); cx.lineWidth = 3; cx.strokeStyle = '#fff'; cx.stroke();
+        let lab = u.label; cx.font = `600 30px ${FONT}`;
+        while (lab.length > 4 && cx.measureText(lab).width > 420) lab = lab.slice(0, -2) + '…';
+        const w = cx.measureText(lab).width + 36, lx = Math.max(8, Math.min(RW - w - 8, x + 22));
+        pill(lx, y + 30, w, 50, 14, col); cx.fillStyle = '#fff'; cx.textAlign = 'left'; cx.fillText(lab, lx + 18, y + 66); cx.textAlign = 'center';
+        cx.globalAlpha = 1;
+      });
+    }
+    // 下方：字幕＋目前在蓋什麼
+    const done = total && shown >= total && !playing;
+    const cap = done ? `${total} 個構件，蓋好了` : getTxt('cap');
+    cx.fillStyle = '#ffffff'; fitText(cap, 52, 700, RW - 120); cx.fillText(cap, RW / 2, RTOP + RMH + 118);
+    const line = done ? '' : (log[log.length - 1] || '');
+    if (line) { cx.fillStyle = '#c9a45c'; fitText(line, 30, 500, RW - 120); cx.fillText(line, RW / 2, RTOP + RMH + 180); }
+    cx.fillStyle = 'rgba(255,255,255,.45)'; cx.font = `400 24px ${FONT}`;
+    cx.fillText('菩語繪圖系統　實際畫面', RW / 2, RH - 56);
+  }
+  function recLoop() { recRaf = 0; if (!recOn) return; drawStage(); recRaf = requestAnimationFrame(recLoop); }
+
+  function stopRec() { clearTimeout(recEnd); if (recorder && recorder.state !== 'inactive') recorder.stop(); }
+  B.record = async function () {
+    if (recorder) { stopRec(); return; }
+    if (!recOn) return;
+    const mime = window.MediaRecorder && ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
+    if (!mime) { window.App.toast('這個瀏覽器不支援直接錄成影片檔，請改用螢幕錄影（Win＋Alt＋R）'); return; }
+    if (playing) finish();
+    const rec = new MediaRecorder(cv2.captureStream(30), { mimeType: mime, videoBitsPerSecond: 12e6 });
+    chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      recorder = null; syncStage();
+      const ext = mime.indexOf('mp4') > 0 ? 'mp4' : 'webm', d = new Date(), p = n => String(n).padStart(2, '0');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(chunks, { type: mime.split(';')[0] }));
+      a.download = `菩語_建造動畫_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      window.App.toast('影片已下載：' + a.download);
+    };
+    recorder = rec; rec.start(500); syncStage();
+    await B.play();
+  };
 
   window.addEventListener('keydown', e => { if (active && e.key === 'Escape') { e.stopPropagation(); B.exit(); } }, true);
 

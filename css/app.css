@@ -632,6 +632,21 @@ body { overscroll-behavior: none; }
 .bp-bar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.96); border: 1px solid #d8d2c6; border-radius: 10px; padding: 8px 10px; pointer-events: auto; box-shadow: 0 4px 16px rgba(0,0,0,.16); white-space: nowrap; }
 .bp-bar .bp-speed { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-left: 1px solid #e3ddd0; border-right: 1px solid #e3ddd0; color: #6b6257; }
 .bp-bar .btn:disabled { opacity: .45; cursor: default; }
+/* 建造動畫：直式錄影版面（9:16） */
+.bp-backdrop { position: fixed; inset: 0; z-index: 8998; background: #14110f; }
+.bp-backdrop[hidden] { display: none; }
+.bp-stage { position: fixed; inset: 0; z-index: 9000; pointer-events: none; display: flex; align-items: center; justify-content: center; gap: 28px; }
+.bp-stage[hidden] { display: none; }
+.bp-stage-cv { height: calc(100vh - 24px); aspect-ratio: 9 / 16; max-width: calc(100vw - 340px); position: relative; z-index: 9002; pointer-events: none; box-shadow: 0 6px 30px rgba(0,0,0,.5); }
+.bp-panel { position: relative; z-index: 9003; pointer-events: auto; width: 280px; background: #fff; border-radius: 12px; padding: 16px 18px; font-size: 14px; color: #3b342d; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.bp-panel h3 { margin: 0 0 6px; font-size: 16px; }
+.bp-panel p { margin: 0 0 10px; color: #6b6257; font-size: 13px; line-height: 1.6; }
+.bp-panel label { display: block; margin-bottom: 10px; color: #6b6257; font-size: 13px; }
+.bp-panel input { display: block; width: 100%; margin-top: 4px; padding: 7px 9px; border: 1px solid #d8d2c6; border-radius: 6px; font-size: 14px; box-sizing: border-box; }
+.bp-panel .bp-row { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.bp-panel .bp-row .btn { flex: 1; white-space: nowrap; }
+.bp-panel .btn:disabled { opacity: .45; cursor: default; }
+.bp-panel .bp-recording { background: #c0392b; border-color: #c0392b; color: #fff; }
 
 /* 走進去（第一人稱漫遊） */
 .walk-enter { position: absolute; left: 12px; bottom: 12px; z-index: 6; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(0,0,0,.14); background: #fff; color: #222; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
