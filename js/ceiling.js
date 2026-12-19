@@ -425,7 +425,7 @@
     });
     if (layer === 'lights' || layer === 'hvac') {   // 燈具／空調配置圖：天花造型只畫淡綠輪廓
       const grp = layer === 'lights' ? 'light' : 'hvac';
-      c.zones.forEach(zn => { if (zn.pts && zn.pts.length >= 3) { poly(zn.pts, null, '#2e9e4f', 0.25); if (zn.cove && layer === 'lights') { const inn = offsetPolyEdges(zn.pts, zn.coveW || 100, zn.coveEdges || null); poly(inn, null, '#d0342c', 0.6); } } });
+      c.zones.forEach(zn => { if (zn.pts && zn.pts.length >= 3) { poly(zn.pts, null, '#2e9e4f', 0.25); if (zn.cove && layer === 'lights') { const inn = offsetPolyEdges(zn.pts, zn.coveW || 100, zn.coveEdges || null), nn = zn.pts.length; for (let i = 0; i < nn; i++) { if (zn.coveEdges && zn.coveEdges.indexOf(i) < 0) continue; const A2 = P(...inn[i]), B2 = P(...inn[(i + 1) % nn]); pg.line(A2[0], A2[1], B2[0], B2[1], 0.6, '#d0342c'); } } } });
       c.strips.forEach(st => { const kd = st.kind || 'alu'; if (C.LINES[kd].group !== grp) return; const A = P(st.x1, st.z1), B = P(st.x2, st.z2); lineSym(pg, kd, A, B);
         if (kd === 'track') { const n = Math.max(1, st.heads || Math.round(Math.hypot(st.x2 - st.x1, st.z2 - st.z1) / 600)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const q = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; g.beginPath(); g.moveTo(q[0] * k, (q[1] - 1.2) * k); g.lineTo((q[0] + 1) * k, (q[1] + 0.8) * k); g.lineTo((q[0] - 1) * k, (q[1] + 0.8) * k); g.closePath(); g.fillStyle = '#1f2328'; g.fill(); } } });
       c.fixtures.forEach(f => { if (C.FIX[f.type] && C.FIX[f.type].group === grp) { const q = P(f.x, f.z); sym(pg, f.type, q[0], q[1]); } });
