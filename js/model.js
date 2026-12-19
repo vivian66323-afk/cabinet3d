@@ -1778,7 +1778,7 @@
 
   // 門款式（依台灣常見分類：房間門／陽台門／入戶門）
   const DOOR_STYLE_GROUPS = [
-    ['房間門', [['single', '平板門（單開）'], ['aluslim', '細鋁框玻璃門（單開）'], ['aluslide2', '細鋁框玻璃推拉門（兩扇）'], ['aluslide3', '細鋁框玻璃推拉門（三扇）'], ['aluswing2', '細鋁框玻璃雙開門'], ['panel', '造型門（凹線門板）'], ['double', '雙開門'], ['louver', '百葉門'], ['barn', '穀倉門（外露軌道橫拉）'], ['pocket', '隱藏拉門（無框）'], ['flush', '隱藏門（平開、與牆同色）'], ['glass', '玻璃框門'], ['sliding', '玻璃推拉門（兩扇）']]],
+    ['房間門', [['single', '平板門（單開）'], ['aluslim', '細鋁框玻璃門（單開）'], ['aluslide2', '細鋁框玻璃推拉門（兩扇）'], ['aluslide3', '細鋁框玻璃推拉門（三扇）'], ['aluswing2', '細鋁框玻璃雙開門'], ['panel', '造型門（凹線門板）'], ['double', '雙開門'], ['louver', '百葉門'], ['barn', '穀倉門（外露軌道橫拉）'], ['pocket', '隱藏拉門（無框）'], ['flush', '隱藏門（平開、與牆同色）'], ['open', '門洞（無門片、無門框）'], ['glass', '玻璃框門'], ['sliding', '玻璃推拉門（兩扇）']]],
     ['陽台門', [['balcony3', '三合一通風門（鋁門＋紗窗＋格柵）'], ['aluglass', '鋁框玻璃單開門'], ['patio2', '落地推拉門（兩扇）'], ['patio4', '落地推拉門（四扇）'], ['bifold', '折疊門（四扇）']]],
     ['入戶門', [['entry', '單玄關門（鋼木／硫化銅）'], ['entry2', '雙玄關門（外白鐵、內鋼木）'], ['mother', '子母門'], ['entrydouble', '雙開大門'], ['iron', '鍛造門（鐵花＋玻璃）'], ['fire', '防火門（鋼製）']]]
   ];
@@ -1795,7 +1795,8 @@
     const w = o.width, h = Math.min(o.height, H - o.sill);
     const fd = Tk + 20, fw = 45;
     // 局部：x 沿牆、y 上、z 朝外
-    if (o.type === 'door') {
+    if (o.type === 'door' && o.style === 'open') { /* 門洞：只有牆上的開口，不做門框與門片 */ }
+    else if (o.type === 'door') {
       const ds = o.style || 'single';
       const ALU = ['balcony3', 'aluglass', 'patio2', 'patio4', 'bifold', 'aluslim', 'aluslide2', 'aluslide3', 'aluswing2'].includes(ds), ENTRY = ['entry', 'entry2', 'mother', 'entrydouble', 'iron', 'fire'].includes(ds);
       const dm = ds === 'fire' ? doorMat(o.color || 'gray') : ENTRY ? doorMat(o.color || 'walnut') : ds === 'flush' ? sMat('wall') : doorMat(o.color || 'wood');

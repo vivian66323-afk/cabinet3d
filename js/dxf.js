@@ -702,7 +702,7 @@
               const b = [i1[0] + wi.nOut[0] * t * k, i1[1] + wi.nOut[1] * t * k];
               const A = T(a), B = T(b); doc.line(A[0], A[1], B[0], B[1], 'A-OPEN');
             });
-          } else {
+          } else if (o.style !== 'open') {   // 門洞不畫門扇與弧
             // 門扇（開向室內）+ 開啟弧
             const hinge = i0, swing = [hinge[0] + wi.nIn[0] * o.width, hinge[1] + wi.nIn[1] * o.width];
             const Hp = T(hinge), Sp = T(swing);

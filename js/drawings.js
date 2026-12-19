@@ -670,7 +670,7 @@
           pg.line(A[0], A[1], Ao[0], Ao[1], 0.3); pg.line(Bp[0], Bp[1], Bo[0], Bo[1], 0.3);
           if (op.type === 'window') {
             [0.2, 0.5, 0.8].forEach(t => { const u = o(a, T * t), v = o(b, T * t); const U = P(...u), W2 = P(...v); pg.line(U[0], U[1], W2[0], W2[1], 0.2); });
-          } else {
+          } else if (op.style !== 'open') {   // 門洞（style: 'open'）不畫門扇與弧線
             // 門扇與開啟弧線（開向室內）
             const r = op.width / s;
             const leafEnd = [a[0] + wi.nIn[0] * op.width, a[1] + wi.nIn[1] * op.width];
@@ -681,6 +681,14 @@
             g.beginPath();
             let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
             g.arc(A[0] * k, A[1] * k, r * k, a0, a0 + d, d < 0); g.stroke(); g.setLineDash([]);
+          }
+          // 出入口符號（製圖標準 表8「出入口」）：入戶門外側畫一個指向室內的實心三角形＋「入口」
+          if (!SP && op.type === 'door' && Dr.ENTRY_STYLES.includes(op.style)) {
+            const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], t0 = P(...o(mid, T + 120)), t1 = P(...o(mid, T + 1120));
+            const L = Math.hypot(t1[0] - t0[0], t1[1] - t0[1]) || 1, ux = (t1[0] - t0[0]) / L, uy = (t1[1] - t0[1]) / L, hh = 3, hw = 1.8;
+            g.fillStyle = '#000000'; g.beginPath(); g.moveTo(t0[0] * k, t0[1] * k);
+            g.lineTo((t0[0] + ux * hh - uy * hw) * k, (t0[1] + uy * hh + ux * hw) * k); g.lineTo((t0[0] + ux * hh + uy * hw) * k, (t0[1] + uy * hh - ux * hw) * k); g.closePath(); g.fill();
+            pg.text(t0[0] + ux * (hh + 3.2), t0[1] + uy * (hh + 3.2) + 1.2, '入口', { size: 8, align: 'center' });
           }
         });
         if (SP || opts.clean) return;   // opts.clean＝乾淨版平面圖：不畫牆長標註、牆面編號、立面索引
@@ -729,7 +737,7 @@
     });
     if (SP) { g.restore(); return s; }
     // 型號標籤最後繪製，避免被吊櫃虛線覆蓋
-    if (opts.externLabels) { pg._cabSchedule = Dr.planCabTags(pg, cabs, P); } else
+    if (opts.externLabels) { /* noSched＝不列入櫃體明細表（例如廚具），圖上也不放編號圈 */ pg._cabSchedule = Dr.planCabTags(pg, cabs.filter(c => !c.noSched), P); } else
     cabs.forEach(c => {
       const wp = Dr.cabWorldPoly(c);
       const under = c.hanging && st.cabinets.some(o => !o.hanging && Math.hypot(o.x - c.x, o.z - c.z) < 300);
