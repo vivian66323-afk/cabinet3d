@@ -98,7 +98,7 @@
     busy = true; C.badge('儲存中…');
     try {
       const st = App.state, path = fileOf(st);
-      await upload(path, App.projectJSON(false));
+      const up = await upload(path, App.projectJSON(false)); setRev(st.id, up && up.rev);
       if (lastFile && lastFile !== path && lastFile.includes('__' + st.id + '.json')) { try { await api('files/delete_v2', { path: lastFile }); } catch (e) { /* 舊檔名刪不掉就留著 */ } }
       lastFile = path; lastSaved = new Date(); App.dirty = false; App.ui.refresh();
       if (manual) App.toast('已儲存到 Dropbox：' + st.name);
@@ -111,6 +111,7 @@
   // 每次修改後呼叫：連線且開啟自動儲存時，4 秒後上傳
   C.touch = function () {
     if (!C.connected() || !C.auto) return;
+    if (syncing) return;   // 正在換成雲端較新版本時，不要把舊內容存回去
     clearTimeout(timer); timer = setTimeout(() => { if (App.hasContent()) C.save(false); }, 4000);
   };
   C.open = async function (entry) {
@@ -118,7 +119,32 @@
     const data = JSON.parse(text);
     if (!data || data.app !== 'cab3d') throw new Error('不是本平台的專案檔');
     App.loadProject(data); lastFile = entry.path; lastSaved = new Date(entry.modified); C.badge();
+    try { const md = await api('files/get_metadata', { path: entry.path }); setRev(App.state.id, md && md.rev); } catch (e) { /* 忽略 */ }
     App.toast('已開啟雲端專案「' + App.state.name + '」');
+  };
+  /* 重新整理頁面時：分頁裡還原的是這台瀏覽器上次的內容。如果雲端同一個專案已經被別處（另一台電腦、另一個瀏覽器、Claude）存了更新的版本，
+     自動換成雲端那份，不用自己再去「雲端專案」重開。判斷：雲端檔的版本號（rev）跟這台瀏覽器最後一次存／開的版本號不同。
+     這台瀏覽器沒記錄過版本號時，只有在開著自動儲存的情況下才換（那時本機內容本來就都在雲端上）。 */
+  const REV_KEY = 'cab3d.dropbox.rev.';
+  const getRev = id => { try { return localStorage.getItem(REV_KEY + id) || ''; } catch (e) { return ''; } };
+  function setRev(id, rev) { try { if (id && rev) localStorage.setItem(REV_KEY + id, rev); } catch (e) { /* 無痕 */ } }
+  let syncing = false;
+  C.syncNewer = async function () {
+    if (!C.connected() || busy || syncing || !App.state || !App.state.id || !App.hasContent()) return false;
+    const st = App.state, id = st.id, known = getRev(id);
+    if (!known && !C.auto) return false;
+    syncing = true;
+    try {
+      let md = null;
+      try { md = await api('files/get_metadata', { path: fileOf(st) }); } catch (e) { const hit = (await C.list()).find(x => x.id === id); if (hit) md = await api('files/get_metadata', { path: hit.path }); }
+      if (!md || !md.rev || md.rev === known) return false;
+      clearTimeout(timer);
+      const data = JSON.parse(await download(md.path_lower));
+      if (!data || data.app !== 'cab3d' || App.state.id !== id) return false;
+      App.loadProject(data); lastFile = md.path_lower; lastSaved = new Date(md.server_modified); setRev(id, md.rev); App.dirty = false; C.badge();
+      App.toast('雲端有較新的版本，已自動換成最新的「' + App.state.name + '」');
+      return true;
+    } catch (e) { return false; } finally { syncing = false; }
   };
   C.remove = entry => api('files/delete_v2', { path: entry.path });
   C.newProjectReset = () => { lastFile = null; lastSaved = null; C.badge(); };
@@ -180,6 +206,7 @@
     const b = $('#btnCloud'); if (b) b.addEventListener('click', () => C.dialog());
     C.badge();
     C.handleRedirect();
+    setTimeout(() => { C.syncNewer(); }, 1500);   // 頁面還原完本機暫存後，看雲端有沒有更新的版本
   };
   window.Cloud = C;
 })();
