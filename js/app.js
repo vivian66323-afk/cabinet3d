@@ -270,6 +270,20 @@
     if (cab.locked) { App.toast('已鎖定，無法旋轉'); return; }
     App.mutate('旋轉', () => { cab.rot = ((cab.rot + d) % 360 + 360) % 360; }, [cab.id]);
   };
+  /* 鏡射：把單開門的開向左右對調（左開↔右開），門把跟著換到另一邊。對開門、抽屜、開放格左右對稱，不受影響。
+     家具設備類（有 hinge 欄位的單門設備）則對調 hinge。只改開向，櫃體位置、尺寸、報價型號的寬深高都不變 */
+  App.mirrorSelected = function () {
+    const cab = App.selectedCab(); if (!cab) return;
+    if (cab.locked) { App.toast('已鎖定，無法鏡射'); return; }
+    const swap = rows => (rows || []).forEach(r => { if (r.t === 'L') r.t = 'R'; else if (r.t === 'R') r.t = 'L'; });
+    const hasDoor = (cab.fronts || []).some(r => r.t === 'L' || r.t === 'R');
+    if (!hasDoor && cab.hinge !== 'L' && cab.hinge !== 'R') { App.toast('這個櫃子沒有單開門（對開、抽屜、開放格左右對稱），不需要鏡射'); return; }
+    App.mutate('鏡射（門把換邊）', () => {
+      if (hasDoor) { swap(cab.fronts); if (cab.base && cab.base.fronts) swap(cab.base.fronts); }
+      else cab.hinge = cab.hinge === 'L' ? 'R' : 'L';
+    }, [cab.id]);
+    App.toast('已鏡射：門把換到另一邊');
+  };
   App.nudge = function (dx, dz) {
     const sq = App.selectedStruct();
     if (sq) { App.mutate('微調樑柱', () => { if (sq.kind === 'col') { sq.x += dx; sq.z += dz; } else { sq.x1 += dx; sq.x2 += dx; sq.z1 += dz; sq.z2 += dz; } }, 'room'); return; }
