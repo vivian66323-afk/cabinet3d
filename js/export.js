@@ -751,22 +751,31 @@ ${tris}</mesh></geometry>`);
     pg.text(x + 39, y + 3.5, '色號', { size: 5.2, color: '#69727d' });
     pg.text(x + w - 1, y + 3.5, '數', { size: 5.2, color: '#69727d', align: 'right' });
     y += 5.5;
-    sched.forEach(r => {
-      const parts = String(r.name).split('-'), dim = parts[0], typ = parts.slice(1).join('-');
-      const rowH = typ ? 7.3 : 5.2;
-      if (yMax && y + rowH > yMax) return;   // 超出頁面就不再畫（避免壓到標題欄）
+    /* 列數多到放不下時：先把列高和字級等比縮小（最小 0.6 倍）讓每一列都印得出來；
+       縮到最小還是放不下，才停在最後一列前，並用紅字寫明還有幾項沒列出（以前是默默不印，圖上的編號會對不到明細） */
+    const rows = sched.map(r => { const parts = String(r.name).split('-'); return { r, dim: parts[0], typ: parts.slice(1).join('-') }; });
+    const hOf = q => q.typ ? 7.3 : 5.2;
+    const total = rows.reduce((a, q) => a + hOf(q), 0);
+    const f = yMax ? Math.max(0.6, Math.min(1, (yMax - y) / total)) : 1;
+    const noteH = 4.2;
+    let left = rows.length;
+    for (const q of rows) {
+      const r = q.r, rowH = hOf(q) * f;
+      if (yMax && y + rowH > yMax + 0.01) break;
+      if (yMax && left > 1 && total * f > yMax - y + 0.01 && y + rowH + noteH > yMax) { let rest = 0, yy = y; for (const p of rows.slice(rows.length - left)) { yy += hOf(p) * f; if (yy > yMax + 0.01) rest++; } if (rest) break; }
       const g = pg.g, k = pg.k;
-      g.save(); g.beginPath(); g.arc((x + 3) * k, (y + 2.4) * k, 2.2 * k, 0, Math.PI * 2);
+      g.save(); g.beginPath(); g.arc((x + 3) * k, (y + 2.4 * f) * k, 2.2 * f * k, 0, Math.PI * 2);
       g.fillStyle = '#fff'; g.fill(); g.lineWidth = 0.22 * k; g.strokeStyle = r.hanging ? Dr2.PEN.mid : '#1f2328';
       if (r.hanging) g.setLineDash([1 * k, 0.7 * k]); g.stroke(); g.setLineDash([]); g.restore();
-      pg.text(x + 3, y + 2.5, String(r.no), { size: 5.5, bold: true, align: 'center', base: 'middle', color: r.hanging ? Dr2.PEN.mid : '#1f2328' });
-      pg.text(x + 9, y + 2.4, dim, { size: 5.6, bold: true, maxW: 29 });
-      if (typ) pg.text(x + 9, y + 5.3, typ, { size: 5.2, color: '#475467', maxW: 29 });
-      pg.text(x + 39, y + 2.4, r.color, { size: 5.3, maxW: 11 });
-      pg.text(x + w - 1, y + 2.4, String(r.count), { size: 5.8, align: 'right' });
-      pg.line(x, y + rowH - 0.4, x + w, y + rowH - 0.4, 0.1, '#d6dae0');
-      y += rowH;
-    });
+      pg.text(x + 3, y + 2.5 * f, String(r.no), { size: 5.5 * f, bold: true, align: 'center', base: 'middle', color: r.hanging ? Dr2.PEN.mid : '#1f2328' });
+      pg.text(x + 9, y + 2.4 * f, q.dim, { size: 5.6 * f, bold: true, maxW: 29 });
+      if (q.typ) pg.text(x + 9, y + 5.3 * f, q.typ, { size: 5.2 * f, color: '#475467', maxW: 29 });
+      pg.text(x + 39, y + 2.4 * f, r.color, { size: 5.3 * f, maxW: 11 });
+      pg.text(x + w - 1, y + 2.4 * f, String(r.count), { size: 5.8 * f, align: 'right' });
+      pg.line(x, y + rowH - 0.4 * f, x + w, y + rowH - 0.4 * f, 0.1, '#d6dae0');
+      y += rowH; left--;
+    }
+    if (left > 0) { pg.text(x, y + 2.6, `※ 還有 ${left} 項放不下，未列出（編號 ${rows[rows.length - left].r.no} 起）`, { size: 5, bold: true, color: '#c0392b' }); y += noteH; }
     return y;
   }
   function keyPlan(pg, st, idx, x, y, size) {
