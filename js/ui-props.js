@@ -115,6 +115,7 @@
   };
 
   /* ================= 屬性面板 ================= */
+  UI.areaUnit = function () { try { return localStorage.getItem('cab3d.areaUnit') === 'ping' ? 'ping' : 'm2'; } catch (e) { return 'm2'; } };
   UI.showProps = function (switchTab) {
     const el = $('#tab-props');
     const s = App.sel;
@@ -145,11 +146,13 @@
     html += window.Underlay ? window.Underlay.panel(st) : '';
     html += window.RefModel ? window.RefModel.panel(st) : '';
     const rooms = st.rooms || [];
-    html += `<div class="sec"><div class="sec-title">空間 <small>${rooms.length ? rooms.length + ' 個房間' : '模型空間由使用者自訂'}</small></div>`;
+    // 面積單位：平方公尺／坪（1 m² = 0.3025 坪），記在瀏覽器裡
+    const PING = UI.areaUnit() === 'ping', fa = (m2, d) => PING ? (m2 * 0.3025).toFixed(d) + ' 坪' : m2.toFixed(d) + ' m²';
+    html += `<div class="sec"><div class="sec-title">空間 ${rooms.length ? `<button class="btn small" data-a="area-unit" title="面積單位在平方公尺和坪之間切換" style="margin-left:6px">${PING ? '單位：坪　→ 換成 m²' : '單位：m²　→ 換成坪'}</button>` : ''}<small>${rooms.length ? rooms.length + ' 個房間' : '模型空間由使用者自訂'}</small></div>`;
     if (rooms.length) {
       html += `<div class="list">${rooms.map((rm, i) => {
         const a = Math.abs(M().polyArea(rm.points)) / 1e6, on = i === st.roomIdx, ms = M().roomMeasure(rm);
-        return `<div class="lrow floor-row${on ? ' on' : ''}"><input data-key="rn${i}" data-f="rn${i}" value="${esc(rm.name || '')}" title="房間名稱"><span class="muted" title="地坪面積 · 空間周長 · 牆面面積（已扣門窗洞）">${a.toFixed(1)} m²<br><span style="white-space:nowrap;font-size:11px">周長 ${(ms.perimeter / 1000).toFixed(2)} m · 牆面 ${(ms.wallArea / 1e6).toFixed(1)} m²</span></span>
+        return `<div class="lrow floor-row${on ? ' on' : ''}"><input data-key="rn${i}" data-f="rn${i}" value="${esc(rm.name || '')}" title="房間名稱"><span class="muted" title="地坪面積 · 空間周長 · 牆面面積（已扣門窗洞）">${fa(a, 1)}<br><span style="white-space:nowrap;font-size:11px">周長 ${(ms.perimeter / 1000).toFixed(2)} m · 牆面 ${fa(ms.wallArea / 1e6, 1)}</span></span>
           ${on ? '<span class="muted">目前</span>' : `<button class="btn small" data-a="room-go" data-i="${i}">切換</button>`}
           <button class="icon-btn del" data-a="room-del" data-i="${i}" title="刪除此房間">${icon('x')}</button></div>`;
       }).join('')}</div>
@@ -164,9 +167,9 @@
       const area = Math.abs(M().polyArea(r.points)) / 1e6;
       const ms0 = M().roomMeasure(r), per = ms0.perimeter;
       html += `<div class="kv">
-        <label>面積</label><span><b>${area.toFixed(2)}</b> m²（約 ${(area * 0.3025).toFixed(2)} 坪）</span>
+        <label>面積</label><span>${PING ? `<b>${(area * 0.3025).toFixed(2)}</b> 坪（${area.toFixed(2)} m²）` : `<b>${area.toFixed(2)}</b> m²（約 ${(area * 0.3025).toFixed(2)} 坪）`}</span>
         <label>周長</label><span><b>${(per / 1000).toFixed(2)}</b> m（${Math.round(per).toLocaleString()} mm）</span>
-        <label>牆面面積</label><span><b>${(ms0.wallArea / 1e6).toFixed(2)}</b> m²（約 ${(ms0.wallArea / 1e6 * 0.3025).toFixed(2)} 坪，已扣門窗洞）</span>
+        <label>牆面面積</label><span>${PING ? `<b>${(ms0.wallArea / 1e6 * 0.3025).toFixed(2)}</b> 坪（${(ms0.wallArea / 1e6).toFixed(2)} m²，已扣門窗洞）` : `<b>${(ms0.wallArea / 1e6).toFixed(2)}</b> m²（約 ${(ms0.wallArea / 1e6 * 0.3025).toFixed(2)} 坪，已扣門窗洞）`}</span>
         <label>牆高</label><div class="inline">${num('room-height', r.height, 'min="1800" max="6000" step="10"')}<span class="unit">mm</span></div>
         <label>牆厚</label><div class="inline">${num('room-thick', r.thickness, 'min="50" max="400" step="5"')}<span class="unit">mm</span></div>
         <label>地板</label><div class="inline"><span class="floor-chip" style="background:${M().floorDef(r).color}${M().floorDef(r).thumb ? `;background-image:url(${M().floorDef(r).thumb});background-size:cover` : ''}"></span><span class="pick-name">${esc(M().floorDef(r).name)}</span><button class="btn small" data-a="pick-floor">${icon('image')}選擇地板</button></div>
@@ -659,6 +662,7 @@
     if (a === 'room-rename') { UI.renameRoomDialog(+b.dataset.i); return; }
     if (a === 'room-rect') { UI.roomDialog('add'); return; }
     if (a === 'room-rebuild-rect') { UI.roomDialog('replace'); return; }
+    if (a === 'area-unit') { try { localStorage.setItem('cab3d.areaUnit', UI.areaUnit() === 'ping' ? 'm2' : 'ping'); } catch (e) {} UI.showProps(); return; }
     if (a === 'room-go') { App.setActiveRoom(+b.dataset.i); return; }
     if (a && a.startsWith('ul-')) { window.Underlay.click(a); return; }   // 門片列／層板／門窗的按鈕只有 data-ra／data-sa／data-oa，沒有 data-a
     if (a && a.startsWith('rm-')) { window.RefModel.click(a, b.dataset); return; }
