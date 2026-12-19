@@ -95,6 +95,33 @@
     }
     return out;
   }
+  // 只對指定的邊內移 d（其餘邊不移）：用於只有部分邊做間接光燈槽的降板
+  function offsetPolyEdges(pts, d, edges) {
+    if (!edges) return offsetPoly(pts, d);
+    const n = pts.length, sign = M().polyArea(pts) > 0 ? 1 : -1, out = [];
+    const lines = pts.map((p, i) => {
+      const q = pts[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1;
+      const nx = -dz / L * sign, nz = dx / L * sign, off = edges.indexOf(i) < 0 ? 0 : d;
+      return { p: [p[0] + nx * off, p[1] + nz * off], d: [dx / L, dz / L] };
+    });
+    for (let i = 0; i < n; i++) {
+      const a = lines[(i - 1 + n) % n], b = lines[i], det = a.d[0] * b.d[1] - a.d[1] * b.d[0];
+      if (Math.abs(det) < 1e-6) { out.push(b.p); continue; }
+      const t = ((b.p[0] - a.p[0]) * b.d[1] - (b.p[1] - a.p[1]) * b.d[0]) / det;
+      out.push([a.p[0] + a.d[0] * t, a.p[1] + a.d[1] * t]);
+    }
+    return out;
+  }
+  // 間接光燈槽的總長度（尺／報價用）：有指定 coveEdges 只算那幾邊，否則整圈
+  C.coveLen = function (zn) {
+    if (!zn || !zn.pts || zn.pts.length < 3) return 0;
+    const n = zn.pts.length; let L = 0;
+    for (let i = 0; i < n; i++) {
+      if (zn.coveEdges && zn.coveEdges.indexOf(i) < 0) continue;
+      L += Math.hypot(zn.pts[(i + 1) % n][0] - zn.pts[i][0], zn.pts[(i + 1) % n][1] - zn.pts[i][1]);
+    }
+    return L;
+  };
   C.heightAt = function (room, x, z) {
     const c = C.ensure(room); let h = c.h;
     c.zones.forEach(zn => { if (zn.kind !== 'box' && M().pointInPoly(x, z, zn.pts)) h = zn.h; });
@@ -116,10 +143,11 @@
     const slab = (pts, holes, y, th = 12) => { const geo = new THREE.ExtrudeGeometry(shape(pts, holes), { depth: th, bevelEnabled: false }); geo.rotateX(-Math.PI / 2); const m = new THREE.Mesh(geo, paintMat); m.position.y = y; m.receiveShadow = true; m.castShadow = true; g.add(m); return m; };
     // 垂直封板：沿邊 a→b，從 y0 到 y1，厚 10，往 side（內法線）方向半厚
     const fascia = (a, b, y0, y1, mat = paintMat) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1 || Math.abs(y1 - y0) < 1) return; const m = addBox(g, L, Math.abs(y1 - y0), 10, (a[0] + b[0]) / 2, (y0 + y1) / 2, (a[1] + b[1]) / 2, mat, false); m.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); };
-    const edgeLights = (pts, y, kelvin, inward = 60) => {
+    const edgeLights = (pts, y, kelvin, inward = 60, edges = null) => {
       const n = pts.length, sign = M().polyArea(pts) > 0 ? 1 : -1, col = KEL[kelvin] || KEL[2700];
       const em = new THREE.MeshBasicMaterial({ color: col });
       for (let i = 0; i < n; i++) {
+        if (edges && edges.indexOf(i) < 0) continue;
         const a = pts[i], b = pts[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L * sign, nz = dx / L * sign;
         const m = addBox(g, L - 20, 14, 30, (a[0] + b[0]) / 2 + nx * inward, y, (a[1] + b[1]) / 2 + nz * inward, em, false); m.rotation.y = -Math.atan2(dz, dx);
         if (lampsOn) { const cnt = Math.max(1, Math.round(L / 1500)); for (let k = 0; k < cnt; k++) { const t = (k + 0.5) / cnt; lights.push([a[0] + dx * t + nx * 80, y + 60, a[1] + dz * t + nz * 80, col, 350000]); } }
@@ -138,10 +166,11 @@
       }
       const lower = zn.h < c.h;
       if (lower && zn.cove) {
-        const inner = offsetPoly(zn.pts, 100);   // 燈槽：封板內縮 100，留出光槽
+        const cw = zn.coveW || 100, edges = zn.coveEdges || null;   // 燈槽寬、哪幾邊做燈槽（預設整圈）
+        const inner = offsetPolyEdges(zn.pts, cw, edges);   // 只在燈槽邊內縮，留出光槽
         slab(inner, null, zn.h);
         for (let i = 0; i < n; i++) fascia(inner[i], inner[(i + 1) % n], zn.h, c.h);
-        edgeLights(zn.pts, zn.h + 20, zn.kelvin || 2700, 50);
+        edgeLights(zn.pts, zn.h + 20, zn.kelvin || 2700, Math.min(cw / 2, 90), edges);
       } else {
         slab(zn.pts, null, zn.h);
         for (let i = 0; i < n; i++) fascia(zn.pts[i], zn.pts[(i + 1) % n], Math.min(zn.h, c.h), Math.max(zn.h, c.h));
@@ -396,7 +425,7 @@
     });
     if (layer === 'lights' || layer === 'hvac') {   // 燈具／空調配置圖：天花造型只畫淡綠輪廓
       const grp = layer === 'lights' ? 'light' : 'hvac';
-      c.zones.forEach(zn => { if (zn.pts && zn.pts.length >= 3) { poly(zn.pts, null, '#2e9e4f', 0.25); if (zn.cove && layer === 'lights') { const inn = offsetPoly(zn.pts, 100); poly(inn, null, '#d0342c', 0.6); } } });
+      c.zones.forEach(zn => { if (zn.pts && zn.pts.length >= 3) { poly(zn.pts, null, '#2e9e4f', 0.25); if (zn.cove && layer === 'lights') { const inn = offsetPolyEdges(zn.pts, zn.coveW || 100, zn.coveEdges || null); poly(inn, null, '#d0342c', 0.6); } } });
       c.strips.forEach(st => { const kd = st.kind || 'alu'; if (C.LINES[kd].group !== grp) return; const A = P(st.x1, st.z1), B = P(st.x2, st.z2); lineSym(pg, kd, A, B);
         if (kd === 'track') { const n = Math.max(1, st.heads || Math.round(Math.hypot(st.x2 - st.x1, st.z2 - st.z1) / 600)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const q = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; g.beginPath(); g.moveTo(q[0] * k, (q[1] - 1.2) * k); g.lineTo((q[0] + 1) * k, (q[1] + 0.8) * k); g.lineTo((q[0] - 1) * k, (q[1] + 0.8) * k); g.closePath(); g.fillStyle = '#1f2328'; g.fill(); } } });
       c.fixtures.forEach(f => { if (C.FIX[f.type] && C.FIX[f.type].group === grp) { const q = P(f.x, f.z); sym(pg, f.type, q[0], q[1]); } });
@@ -410,7 +439,7 @@
       if (!zn.pts || zn.pts.length < 3) return;
       if (zn.kind === 'box') { poly(zn.pts, hatch(g, k, '#c2185b', 1.6, 135), '#c2185b', 0.3); const ct = P(...centroid(zn.pts)); pg.text(ct[0], ct[1] + 1, '窗簾盒', { size: 5, color: '#c2185b', align: 'center', base: 'middle' }); return; }
       poly(zn.pts, '#ffffff', null); poly(zn.pts, hatch(g, k, colorOf(zn.h), 2.2, zn.kind === 'beam' ? 135 : 45), zn.kind === 'beam' ? '#8e44ad' : '#1f2328', 0.3);
-      if (zn.cove) poly(zn.pts, null, '#e67e22', 0.6, [1.4, 0.8]);
+      if (zn.cove) { const n2 = zn.pts.length, inn = offsetPolyEdges(zn.pts, zn.coveW || 100, zn.coveEdges || null); for (let i = 0; i < n2; i++) { if (zn.coveEdges && zn.coveEdges.indexOf(i) < 0) continue; const A2 = P(...inn[i]), B2 = P(...inn[(i + 1) % n2]); pg.line(A2[0], A2[1], B2[0], B2[1], 0.9, '#e67e22', [1.4, 0.8]); } }
       const ct = P(...centroid(zn.pts));
       pg.text(ct[0], ct[1] + 1, cm(zn.h) + (zn.kind === 'beam' ? '(包樑)' : zn.kind === 'raise' ? '(灑水頭下)' : '') + (zn.cove ? ' 間接光' : ''), { size: 5.5, color: '#c0392b', align: 'center', base: 'middle', bold: true });
     });
@@ -429,7 +458,7 @@
       if (t === 'track') out.push({ t: 'spot', name: '軌道投射燈', qty: l.reduce((s2, st) => s2 + Math.max(1, st.heads || Math.round(Math.hypot(st.x2 - st.x1, st.z2 - st.z1) / 600)), 0), unit: '顆', kind: 'spot' }); });
     if (group === 'power') { Object.entries(C.OUTLETS).forEach(([t, d]) => { const n = room.outlets.filter(o => o.type === t).length; if (n) out.push({ t, name: d.name, qty: n, unit: '處', kind: 'outlet' }); }); Object.entries(C.FIX).forEach(([t, d]) => { if (d.group !== 'elec') return; const n = c.fixtures.filter(f => f.type === t).length; if (n) out.push({ t, name: d.name, qty: n, unit: d.unit, kind: 'fix' }); }); return out; }
     if (group === 'hvac' && room.acs.length) { out.unshift({ t: 'acpipe', name: '冷媒管（含保溫、排水）', qty: +(room.acs.reduce((s2, a) => s2 + C.acLength(room, a), 0) / CHI).toFixed(1), unit: '尺', kind: 'acpipe' }); out.unshift({ t: 'acsys', name: '分離式冷氣（室內＋室外機）', qty: room.acs.length, unit: '組', kind: 'acsys' }); }
-    if (group === 'light') { const cove = c.zones.filter(z => z.cove).reduce((s2, z) => s2 + perim(z.pts), 0); if (cove) out.unshift({ t: 'cove', name: '天花板 T5／LED 燈條（間接光）', qty: +(cove / CHI).toFixed(1), unit: '尺', kind: 'cove' }); }
+    if (group === 'light') { const cove = c.zones.filter(z => z.cove).reduce((s2, z) => s2 + C.coveLen(z), 0); if (cove) out.unshift({ t: 'cove', name: '天花板 T5／LED 燈條（間接光）', qty: +(cove / CHI).toFixed(1), unit: '尺', kind: 'cove' }); }
     return out;
   };
   C.drawLegend = function (pg, room, x, y, layer = 'ceiling') {
@@ -474,7 +503,7 @@
     const lines = [], add = (name, qty, unit, unitName, qtyTxt) => { if (qty > 0) lines.push({ name: `${name} ${qtyTxt}`, amount: Math.round(qty * unit), qty, unit, unitName }); };
     const ping = mm2 => mm2 / 3305785;
     let zoneArea = 0, beamLen = 0, boxLen = 0, coveLen = 0;
-    c.zones.forEach(z => { if (!z.pts || z.pts.length < 3) return; if (z.kind === 'box') { boxLen += perim(z.pts) / 2; return; } if (z.kind === 'beam') { beamLen += Math.max(...[0, 1].map(i => Math.hypot(z.pts[(i + 1) % z.pts.length][0] - z.pts[i][0], z.pts[(i + 1) % z.pts.length][1] - z.pts[i][1]))); } else zoneArea += area(z.pts); if (z.cove) coveLen += perim(z.pts); });
+    c.zones.forEach(z => { if (!z.pts || z.pts.length < 3) return; if (z.kind === 'box') { boxLen += perim(z.pts) / 2; return; } if (z.kind === 'beam') { beamLen += Math.max(...[0, 1].map(i => Math.hypot(z.pts[(i + 1) % z.pts.length][0] - z.pts[i][0], z.pts[(i + 1) % z.pts.length][1] - z.pts[i][1]))); } else zoneArea += area(z.pts); if (z.cove) coveLen += C.coveLen(z); });
     const total = area(room.points), flat = Math.max(0, total - zoneArea);
     add(C.UNITS.CEIL[0], +ping(flat).toFixed(2), u('CEIL'), '坪', `${ping(flat).toFixed(2)} 坪`);
     add(C.UNITS.CEILZONE[0], +ping(zoneArea).toFixed(2), u('CEILZONE'), '坪', `${ping(zoneArea).toFixed(2)} 坪`);
