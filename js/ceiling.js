@@ -122,9 +122,17 @@
     }
     return L;
   };
+  // 間接光做法：預設「反間接」（整片降板、邊緣留縫藏燈）；coveMode:'ledge'＝「層板燈槽」（層板從牆邊水平伸出、燈放層板上往上洗，中間天花維持基本高）
+  C.isLedge = zn => !!(zn && zn.cove && zn.coveMode === 'ledge' && zn.kind !== 'box' && zn.pts && zn.pts.length >= 3);
+  // 層板燈槽的每一片層板（四邊形：牆邊 a→b、伸出 coveW 後的 b2→a2），只含 coveEdges 指定的邊
+  C.ledgeQuads = function (zn) {
+    const n = zn.pts.length, inn = offsetPolyEdges(zn.pts, zn.coveW || 100, zn.coveEdges || null), out = [];
+    for (let i = 0; i < n; i++) { if (zn.coveEdges && zn.coveEdges.indexOf(i) < 0) continue; out.push([zn.pts[i], zn.pts[(i + 1) % n], inn[(i + 1) % n], inn[i]]); }
+    return out;
+  };
   C.heightAt = function (room, x, z) {
     const c = C.ensure(room); let h = c.h;
-    c.zones.forEach(zn => { if (zn.kind !== 'box' && M().pointInPoly(x, z, zn.pts)) h = zn.h; });
+    c.zones.forEach(zn => { if (zn.kind !== 'box' && !C.isLedge(zn) && M().pointInPoly(x, z, zn.pts)) h = zn.h; });
     return h;
   };
   C.zoneHeight = zn => zn.h;
@@ -153,7 +161,7 @@
         if (lampsOn) { const cnt = Math.max(1, Math.round(L / 1500)); for (let k = 0; k < cnt; k++) { const t = (k + 0.5) / cnt; lights.push([a[0] + dx * t + nx * 80, y + 60, a[1] + dz * t + nz * 80, col, 350000]); } }
       }
     };
-    const holes = c.zones.filter(z => z.pts && z.pts.length >= 3).map(z => z.pts);
+    const holes = c.zones.filter(z => z.pts && z.pts.length >= 3 && !C.isLedge(z)).map(z => z.pts);   // 層板燈槽不挖天花
     // 點選標記：該段建出的物件都掛上 userData.ceilPick，3D 點選時用來找回是哪一塊天花／哪個設備
     const tag = (pk, fn) => { const k0 = g.children.length; fn(); for (let i = k0; i < g.children.length; i++) g.children[i].userData.ceilPick = pk; };
     tag({ kind: 'base' }, () => slab(room.points, holes, c.h));
@@ -165,7 +173,10 @@
         return;
       }
       const lower = zn.h < c.h;
-      if (lower && zn.cove) {
+      if (C.isLedge(zn)) {   // 層板燈槽：每條燈槽邊一片層板＋前緣擋板，燈在層板上
+        C.ledgeQuads(zn).forEach(q => { slab(q, null, zn.h, 18); fascia(q[3], q[2], zn.h, zn.h + 80); });
+        edgeLights(zn.pts, zn.h + 30, zn.kelvin || 2700, Math.min((zn.coveW || 100) / 2, 90), zn.coveEdges || null);
+      } else if (lower && zn.cove) {
         const cw = zn.coveW || 100, edges = zn.coveEdges || null;   // 燈槽寬、哪幾邊做燈槽（預設整圈）
         const inner = offsetPolyEdges(zn.pts, cw, edges);   // 只在燈槽邊內縮，留出光槽
         slab(inner, null, zn.h);
@@ -351,7 +362,7 @@
     x.stroke(); return g.createPattern(c, 'repeat');
   }
   C.heightList = function (room) {
-    const c = C.ensure(room); const hs = new Set([c.h]); c.zones.forEach(z => { if (z.kind !== 'box') hs.add(z.h); });
+    const c = C.ensure(room); const hs = new Set([c.h]); c.zones.forEach(z => { if (z.kind !== 'box' && !C.isLedge(z)) hs.add(z.h); });
     return [...hs].sort((a, b) => b - a);
   };
   C.outletPos = function (room, o) {
@@ -425,7 +436,7 @@
     });
     if (layer === 'lights' || layer === 'hvac') {   // 燈具／空調配置圖：天花造型只畫淡綠輪廓
       const grp = layer === 'lights' ? 'light' : 'hvac';
-      c.zones.forEach(zn => { if (zn.pts && zn.pts.length >= 3) { poly(zn.pts, null, '#2e9e4f', 0.25); if (zn.cove && layer === 'lights') { const inn = offsetPolyEdges(zn.pts, zn.coveW || 100, zn.coveEdges || null), nn = zn.pts.length; for (let i = 0; i < nn; i++) { if (zn.coveEdges && zn.coveEdges.indexOf(i) < 0) continue; const A2 = P(...inn[i]), B2 = P(...inn[(i + 1) % nn]); pg.line(A2[0], A2[1], B2[0], B2[1], 0.6, '#d0342c'); } } } });
+      c.zones.forEach(zn => { if (zn.pts && zn.pts.length >= 3) { if (C.isLedge(zn)) { C.ledgeQuads(zn).forEach(q => { poly(q, null, '#2e9e4f', 0.25); if (layer === 'lights') { const A2 = P((q[0][0] + q[3][0]) / 2, (q[0][1] + q[3][1]) / 2), B2 = P((q[1][0] + q[2][0]) / 2, (q[1][1] + q[2][1]) / 2); pg.line(A2[0], A2[1], B2[0], B2[1], 0.6, '#d0342c'); } }); return; } poly(zn.pts, null, '#2e9e4f', 0.25); if (zn.cove && layer === 'lights') { const inn = offsetPolyEdges(zn.pts, zn.coveW || 100, zn.coveEdges || null), nn = zn.pts.length; for (let i = 0; i < nn; i++) { if (zn.coveEdges && zn.coveEdges.indexOf(i) < 0) continue; const A2 = P(...inn[i]), B2 = P(...inn[(i + 1) % nn]); pg.line(A2[0], A2[1], B2[0], B2[1], 0.6, '#d0342c'); } } } });
       c.strips.forEach(st => { const kd = st.kind || 'alu'; if (C.LINES[kd].group !== grp) return; const A = P(st.x1, st.z1), B = P(st.x2, st.z2); lineSym(pg, kd, A, B);
         if (kd === 'track') { const n = Math.max(1, st.heads || Math.round(Math.hypot(st.x2 - st.x1, st.z2 - st.z1) / 600)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const q = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; g.beginPath(); g.moveTo(q[0] * k, (q[1] - 1.2) * k); g.lineTo((q[0] + 1) * k, (q[1] + 0.8) * k); g.lineTo((q[0] - 1) * k, (q[1] + 0.8) * k); g.closePath(); g.fillStyle = '#1f2328'; g.fill(); } } });
       c.fixtures.forEach(f => { if (C.FIX[f.type] && C.FIX[f.type].group === grp) { const q = P(f.x, f.z); sym(pg, f.type, q[0], q[1]); } });
@@ -438,6 +449,13 @@
     c.zones.forEach(zn => {
       if (!zn.pts || zn.pts.length < 3) return;
       if (zn.kind === 'box') { poly(zn.pts, hatch(g, k, '#c2185b', 1.6, 135), '#c2185b', 0.3); const ct = P(...centroid(zn.pts)); pg.text(ct[0], ct[1] + 1, '窗簾盒', { size: 5, color: '#c2185b', align: 'center', base: 'middle' }); return; }
+      if (C.isLedge(zn)) {   // 層板燈槽：只畫層板（細框＋橘虛線＝燈），中間天花照基本高
+        C.ledgeQuads(zn).forEach(q => { poly(q, '#fff4e6', '#1f2328', 0.2); const A2 = P((q[0][0] + q[3][0]) / 2, (q[0][1] + q[3][1]) / 2), B2 = P((q[1][0] + q[2][0]) / 2, (q[1][1] + q[2][1]) / 2); pg.line(A2[0], A2[1], B2[0], B2[1], 0.5, '#e67e22', [1.4, 0.8]); });
+        const ct = P(...centroid(zn.pts));
+        pg.text(ct[0], ct[1] - 2.5, cm(c.h) + ' 平釘', { size: 5.5, color: '#c0392b', align: 'center', base: 'middle', bold: true });
+        pg.text(ct[0], ct[1] + 3, '層板間接光 ' + cm(zn.h) + '　板寬' + Math.round((zn.coveW || 100) / 10), { size: 4.8, color: '#e67e22', align: 'center', base: 'middle' });
+        return;
+      }
       poly(zn.pts, '#ffffff', null); poly(zn.pts, hatch(g, k, colorOf(zn.h), 2.2, zn.kind === 'beam' ? 135 : 45), zn.kind === 'beam' ? '#8e44ad' : '#1f2328', 0.3);
       if (zn.cove) { const n2 = zn.pts.length, inn = offsetPolyEdges(zn.pts, zn.coveW || 100, zn.coveEdges || null); for (let i = 0; i < n2; i++) { if (zn.coveEdges && zn.coveEdges.indexOf(i) < 0) continue; const A2 = P(...inn[i]), B2 = P(...inn[(i + 1) % n2]); pg.line(A2[0], A2[1], B2[0], B2[1], 0.9, '#e67e22', [1.4, 0.8]); } }
       const ct = P(...centroid(zn.pts));
@@ -503,7 +521,7 @@
     const lines = [], add = (name, qty, unit, unitName, qtyTxt) => { if (qty > 0) lines.push({ name: `${name} ${qtyTxt}`, amount: Math.round(qty * unit), qty, unit, unitName }); };
     const ping = mm2 => mm2 / 3305785;
     let zoneArea = 0, beamLen = 0, boxLen = 0, coveLen = 0;
-    c.zones.forEach(z => { if (!z.pts || z.pts.length < 3) return; if (z.kind === 'box') { boxLen += perim(z.pts) / 2; return; } if (z.kind === 'beam') { beamLen += Math.max(...[0, 1].map(i => Math.hypot(z.pts[(i + 1) % z.pts.length][0] - z.pts[i][0], z.pts[(i + 1) % z.pts.length][1] - z.pts[i][1]))); } else zoneArea += area(z.pts); if (z.cove) coveLen += C.coveLen(z); });
+    c.zones.forEach(z => { if (!z.pts || z.pts.length < 3) return; if (z.kind === 'box') { boxLen += perim(z.pts) / 2; return; } if (z.kind === 'beam') { beamLen += Math.max(...[0, 1].map(i => Math.hypot(z.pts[(i + 1) % z.pts.length][0] - z.pts[i][0], z.pts[(i + 1) % z.pts.length][1] - z.pts[i][1]))); } else if (!C.isLedge(z)) zoneArea += area(z.pts); if (z.cove) coveLen += C.coveLen(z); });
     const total = area(room.points), flat = Math.max(0, total - zoneArea);
     add(C.UNITS.CEIL[0], +ping(flat).toFixed(2), u('CEIL'), '坪', `${ping(flat).toFixed(2)} 坪`);
     add(C.UNITS.CEILZONE[0], +ping(zoneArea).toFixed(2), u('CEILZONE'), '坪', `${ping(zoneArea).toFixed(2)} 坪`);

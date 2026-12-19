@@ -124,7 +124,7 @@
           <label>範圍</label><span>${Math.round(Math.max(...xs) - Math.min(...xs))} × ${Math.round(Math.max(...zs) - Math.min(...zs))} mm　${area.toFixed(2)} m²（${(area / 3.3058).toFixed(2)} 坪）</span>
           ${z.kind === 'box' ? '<label>高度</label><span class="muted">開口到樓板</span>' : `<label>高度</label><div class="inline">${num('zh' + i, z.h, 'step="10" min="2000" max="6000"')}<span class="unit">mm（基本高 ${c.h}，${z.h < c.h ? '降 ' + (c.h - z.h) : z.h > c.h ? '高 ' + (z.h - c.h) : '同高'}）</span></div>
           <label>間接光</label><label class="inline"><input type="checkbox" data-key="zc${i}" data-f="zc${i}"${z.cove ? ' checked' : ''} style="width:auto"> 沿邊緣做燈槽</label>
-          ${z.cove ? `<label>色溫</label>${kel(z.kelvin, 2700)}` : ''}`}
+          ${z.cove ? `<label>做法</label><select data-key="zm${i}" data-f="zm${i}"><option value="">反間接（整片降板、邊緣留縫藏燈）</option><option value="ledge"${z.coveMode === 'ledge' ? ' selected' : ''}>層板燈槽（層板從牆邊伸出、燈在層板上）</option></select><label>燈槽寬</label><div class="inline">${num('zw' + i, z.coveW || 100, 'step="10" min="50" max="600"')}<span class="unit">mm</span></div><label>色溫</label>${kel(z.kelvin, 2700)}` : ''}`}
         </div>${btns}<p class="muted" style="font-size:11.5px;margin:4px 0 0">要改形狀：按下方「編輯（拖曳調整）」拖綠色頂點。</p></div>`;
       }
     } else if (s.kind === 'st') {
@@ -164,6 +164,8 @@
     if (t.dataset.f === 'cselk') { const s = App.sel; App.mutate('色溫', x => { const c = x.room.ceiling, o = s.kind === 'zone' ? c.zones.find(q => q.id === s.id) : s.kind === 'st' ? c.strips.find(q => q.id === s.id) : c.fixtures.find(q => q.id === s.id); if (o) o.kelvin = +val; }, 'room'); return true; }
     { const mz = /^zh(\d+)$/.exec(t.dataset.f || ''); if (mz) { const v = Math.max(2000, Math.min(6000, Math.round(+val || 2500))); App.mutate('天花區域高度', x => { x.room.ceiling.zones[+mz[1]].h = v; }, 'room'); return true; } }
     { const mc = /^zc(\d+)$/.exec(t.dataset.f || ''); if (mc) { App.mutate('間接光', x => { x.room.ceiling.zones[+mc[1]].cove = !!val; }, 'room'); return true; } }
+    { const mm = /^zm(\d+)$/.exec(t.dataset.f || ''); if (mm) { const v = String(t.value); App.mutate('間接光做法', x => { const z = x.room.ceiling.zones[+mm[1]]; if (v) z.coveMode = v; else delete z.coveMode; }, 'room'); return true; } }
+    { const mw = /^zw(\d+)$/.exec(t.dataset.f || ''); if (mw) { const v = Math.max(50, Math.min(600, Math.round(+val || 100))); App.mutate('燈槽寬', x => { x.room.ceiling.zones[+mw[1]].coveW = v; }, 'room'); return true; } }
     { const ms = /^sk(\d+)$/.exec(t.dataset.f || ''); if (ms) { App.mutate('鋁槽燈色溫', x => { x.room.ceiling.strips[+ms[1]].kelvin = +val; }, 'room'); return true; } }
     return false;
   };
