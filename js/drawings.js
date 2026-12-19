@@ -636,6 +636,7 @@
       if (fill) { g.fillStyle = fill; g.fill(); }
       if (stroke) { g.strokeStyle = stroke; g.lineWidth = w * k; g.setLineDash(dash ? dash.map(v => v * k) : []); g.stroke(); g.setLineDash([]); }
     };
+    const DOOR_SWINGS = [];   // 門扇與開啟弧線等所有房間的地板畫完再畫，往隔壁房間開的門才不會被隔壁地板蓋掉
     let ELEV_MARKS = null;   // 立面索引符號最後才畫，蓋在櫃體與標籤上面
     rooms.forEach((room, ri) => {
       const wtag = rooms.length > 1 ? (ri + 1) + '-' : '';   // 多房間：牆編號加房間序號（1-W1、2-W1…），與立面圖標題一致
@@ -682,14 +683,19 @@
           } else if (op.style !== 'open') {   // 門洞（style: 'open'）不畫門扇與弧線
             // 門扇與開啟弧線（開向室內）
             const r = op.width / s;
-            const leafEnd = [a[0] + wi.nIn[0] * op.width, a[1] + wi.nIn[1] * op.width];
+            DOOR_SWINGS.push(() => {
+            // op.hingeEnd＝鉸鏈在開口的另一端；op.swingOut＝門扇開向牆的另一側（從牆外側面起算）
+            const nn = op.swingOut ? wi.nOut : wi.nIn, h0 = op.hingeEnd ? b : a, e0 = op.hingeEnd ? a : b;
+            const hg = op.swingOut ? o(h0, T) : h0, A2 = P(...hg), E2 = P(...(op.swingOut ? o(e0, T) : e0));
+            const leafEnd = [hg[0] + nn[0] * op.width, hg[1] + nn[1] * op.width];
             const L2 = P(...leafEnd);
-            pg.line(A[0], A[1], L2[0], L2[1], 0.35);
-            const a0 = Math.atan2(L2[1] - A[1], L2[0] - A[0]), a1 = Math.atan2(Bp[1] - A[1], Bp[0] - A[0]);
+            pg.line(A2[0], A2[1], L2[0], L2[1], 0.35);
+            const a0 = Math.atan2(L2[1] - A2[1], L2[0] - A2[0]), a1 = Math.atan2(E2[1] - A2[1], E2[0] - A2[0]);
             g.strokeStyle = Dr.PEN.grey; g.lineWidth = 0.15 * k; g.setLineDash([1 * k, 0.7 * k]);
             g.beginPath();
             let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-            g.arc(A[0] * k, A[1] * k, r * k, a0, a0 + d, d < 0); g.stroke(); g.setLineDash([]);
+            g.arc(A2[0] * k, A2[1] * k, r * k, a0, a0 + d, d < 0); g.stroke(); g.setLineDash([]);
+            });
           }
           // 出入口符號（製圖標準 表8「出入口」）：入戶門外側畫一個指向室內的實心三角形＋「入口」
           if (!SP && op.type === 'door' && Dr.ENTRY_STYLES.includes(op.style)) {
@@ -723,6 +729,7 @@
       else if (rooms.length > 1 && !CEIL && !SP) { const n = room.points.length, c = room.points.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]), C = P(c[0], c[1]); pg.text(C[0], C[1], room.name || '', { size: 7, bold: true, color: '#1f2328', align: 'center', base: 'middle' }); }
     });
     // 樑柱：柱＝實心灰塊，樑＝紫色虛線框
+    DOOR_SWINGS.forEach(fn => fn());
     rooms.forEach(room => M().structBoxes(room).forEach(b => { if (b.s.kind === 'col') poly(b.poly, '#8d939b', '#1f2328', 0.35); else poly(b.poly, null, '#7b52ab', 0.3, [1.6, 1]); }));
     // 櫃體：先地櫃後吊櫃
     const lay = c => c.hanging ? 3 : c.kind === 'appl' ? 2 : c.kind === 'desk' ? 1 : 0;
