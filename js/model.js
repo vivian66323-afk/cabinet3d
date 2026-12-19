@@ -290,6 +290,19 @@
   function rectRoom(W, Dp, H, T) {
     return createRoom([[-W / 2, -Dp / 2], [W / 2, -Dp / 2], [W / 2, Dp / 2], [-W / 2, Dp / 2]], H, T);
   }
+  // 空間周長（mm）與牆面面積（mm²）：牆面面積＝各面牆長×牆高，扣掉門窗洞；整面打開的牆（已刪除且不是共用牆）不算
+  function roomMeasure(room) {
+    let per = 0, wall = 0; const H = room.height || 0;
+    room.points.forEach((_, i) => {
+      const L = wallInfo(room, i).len, w = room.walls[i] || {};
+      per += L;
+      if (w.off && !w.shared) return;
+      let a = L * H;
+      (w.openings || []).forEach(o => { a -= Math.min(o.width, L) * Math.min(o.height || H, H - (o.sill || 0)); });
+      wall += Math.max(0, a);
+    });
+    return { perimeter: per, wallArea: wall };
+  }
   function wallInfo(room, i) {
     const pts = room.points, p = pts[i], q = pts[(i + 1) % pts.length];
     const dx = q[0] - p[0], dz = q[1] - p[1];
@@ -2095,7 +2108,7 @@
   window.Model = {
     init(T) { THREE = T; },
     outline2D, onInner, reshapeRoom, outerRing, onOuter, joinPath, markShared, uid, structBoxes, structName, wallPush, wallJog, rowsWithFiller, genShelves, createCabinet, footprint, footDepth, DOOR_STYLES, DOOR_STYLE_GROUPS, DOOR_COLORS, WIN_STYLES, FRAME_COLORS, CURTAIN_STYLES, CURTAIN_COLORS, LAMP_COLORS, GLASS_TYPES, ALU_COLORS, glassMat,
-    createRoom, rectRoom, wallInfo, wallName, polyArea, pointInPoly, isModified, cabName,
+    createRoom, rectRoom, wallInfo, roomMeasure, wallName, polyArea, pointInPoly, isModified, cabName,
     rowLip, OPEN_ROW, E_FRONT, buildCabinet, buildRoom, triShape, getMat, clearMatCache, clearSwatchTex, grainOf, imgGrainOf, floorDef, deskGeom, resizeCabinet, handleOf, handleEdge, insetPos, counterOver, deskHoles, isCounterAppl, toLocal, toWorld
   };
 })();

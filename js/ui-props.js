@@ -148,8 +148,8 @@
     html += `<div class="sec"><div class="sec-title">空間 <small>${rooms.length ? rooms.length + ' 個房間' : '模型空間由使用者自訂'}</small></div>`;
     if (rooms.length) {
       html += `<div class="list">${rooms.map((rm, i) => {
-        const a = Math.abs(M().polyArea(rm.points)) / 1e6, on = i === st.roomIdx;
-        return `<div class="lrow floor-row${on ? ' on' : ''}"><input data-key="rn${i}" data-f="rn${i}" value="${esc(rm.name || '')}" title="房間名稱"><span class="muted">${a.toFixed(1)} m² · ${rm.points.length} 牆</span>
+        const a = Math.abs(M().polyArea(rm.points)) / 1e6, on = i === st.roomIdx, ms = M().roomMeasure(rm);
+        return `<div class="lrow floor-row${on ? ' on' : ''}"><input data-key="rn${i}" data-f="rn${i}" value="${esc(rm.name || '')}" title="房間名稱"><span class="muted" title="地坪面積 · 空間周長 · 牆面面積（已扣門窗洞）">${a.toFixed(1)} m²<br><span style="white-space:nowrap;font-size:11px">周長 ${(ms.perimeter / 1000).toFixed(2)} m · 牆面 ${(ms.wallArea / 1e6).toFixed(1)} m²</span></span>
           ${on ? '<span class="muted">目前</span>' : `<button class="btn small" data-a="room-go" data-i="${i}">切換</button>`}
           <button class="icon-btn del" data-a="room-del" data-i="${i}" title="刪除此房間">${icon('x')}</button></div>`;
       }).join('')}</div>
@@ -162,10 +162,11 @@
     } else {
       html += `<div class="sec-title" style="margin-top:8px">目前房間：${esc(r.name || '')} <button class="btn small" data-a="room-rename" data-i="${st.roomIdx}" style="margin-left:6px">改名稱</button></div>`;
       const area = Math.abs(M().polyArea(r.points)) / 1e6;
-      let per = 0; r.points.forEach((_, i) => { per += M().wallInfo(r, i).len; });
+      const ms0 = M().roomMeasure(r), per = ms0.perimeter;
       html += `<div class="kv">
         <label>面積</label><span><b>${area.toFixed(2)}</b> m²（約 ${(area * 0.3025).toFixed(2)} 坪）</span>
-        <label>周長</label><span>${Math.round(per).toLocaleString()} mm · ${r.points.length} 面牆</span>
+        <label>周長</label><span><b>${(per / 1000).toFixed(2)}</b> m（${Math.round(per).toLocaleString()} mm）</span>
+        <label>牆面面積</label><span><b>${(ms0.wallArea / 1e6).toFixed(2)}</b> m²（約 ${(ms0.wallArea / 1e6 * 0.3025).toFixed(2)} 坪，已扣門窗洞）</span>
         <label>牆高</label><div class="inline">${num('room-height', r.height, 'min="1800" max="6000" step="10"')}<span class="unit">mm</span></div>
         <label>牆厚</label><div class="inline">${num('room-thick', r.thickness, 'min="50" max="400" step="5"')}<span class="unit">mm</span></div>
         <label>地板</label><div class="inline"><span class="floor-chip" style="background:${M().floorDef(r).color}${M().floorDef(r).thumb ? `;background-image:url(${M().floorDef(r).thumb});background-size:cover` : ''}"></span><span class="pick-name">${esc(M().floorDef(r).name)}</span><button class="btn small" data-a="pick-floor">${icon('image')}選擇地板</button></div>
