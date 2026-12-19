@@ -87,6 +87,26 @@
     return out;
   }
 
+  /* 空間名稱：播放時把各空間的名稱標在地板上（影片要看得出哪裡是客廳、主臥…）。
+     房間有設分區名稱（room.labels）就用分區的，沒有就用房間名稱放在中心 */
+  function roomLabels() {
+    const st = window.App.state, out = [];
+    (st.rooms && st.rooms.length ? st.rooms : (st.room ? [st.room] : [])).forEach(r => {
+      if (r.labels && r.labels.length) r.labels.forEach(l => { if (l.text) out.push({ t: l.text, x: l.x, z: l.z }); });
+      else if (r.name && r.points && r.points.length) { const n = r.points.length; out.push({ t: r.name, x: r.points.reduce((a, p) => a + p[0] / n, 0), z: r.points.reduce((a, p) => a + p[1] / n, 0) }); }
+    });
+    return out;
+  }
+  let roomRaf = 0;
+  function roomLoop() {
+    roomRaf = 0; if (!active || !hud) return;
+    const box = hud.querySelector('#bpRooms'), list = shown > 0 || !playing ? roomLabels() : [], r = hud.getBoundingClientRect();
+    while (box.children.length < list.length) box.appendChild(document.createElement('div'));
+    while (box.children.length > list.length) box.lastChild.remove();
+    list.forEach((l, i) => { const el = box.children[i], q = V().project(l.x, 0, l.z); el.textContent = l.t; el.hidden = !!q.behind; el.style.left = (q.x - r.left) + 'px'; el.style.top = (q.y - r.top) + 'px'; });
+    roomRaf = requestAnimationFrame(roomLoop);
+  }
+
   /* ---------- 畫面上的資訊（計數、訊息、標籤、控制列） ---------- */
   function ensureHud() {
     if (hud) return hud;
@@ -94,6 +114,7 @@
     hud = document.createElement('div'); hud.className = 'bp-hud';
     hud.innerHTML = `
       <div class="bp-mode">建造動畫模式</div>
+      <div class="bp-rooms" id="bpRooms"></div>
       <div class="bp-count" id="bpCount"></div>
       <div class="bp-log" id="bpLog"></div>
       <div class="bp-tag" id="bpTag" hidden><svg viewBox="0 0 24 24"><path d="M4 2l15 9-7 1.6L8.5 20z"/></svg><span></span></div>
@@ -195,6 +216,7 @@
     units.forEach(u => { u.done = false; u.parts.forEach(p => setPart(p, HIDE)); });
     playing = true; retime(); syncHud();
     if (!raf) raf = requestAnimationFrame(tick);
+    if (!roomRaf) roomRaf = requestAnimationFrame(roomLoop);
   };
   B.stop = function () { if (playing) finish('已停止，場景已還原'); };
   B.exit = function () {
@@ -296,6 +318,17 @@
     cx.fillStyle = '#ffffff'; fitText(getTxt('title'), 72, 700, RW - 120);
     cx.fillText(getTxt('title'), RW / 2, 228);
     cx.fillStyle = '#c9a45c'; cx.fillRect(RW / 2 - 60, 262, 120, 4);
+    // 空間名稱（標在地板位置）
+    if (src && (shown > 0 || !playing)) {
+      const vr0 = src.getBoundingClientRect(); cx.font = `600 30px ${FONT}`;
+      roomLabels().forEach(l => {
+        const q = V().project(l.x, 0, l.z); if (q.behind) return;
+        const x = (q.x - vr0.left) / vr0.width * RW, y = RTOP + (q.y - vr0.top) / vr0.height * RMH;
+        if (y < RTOP + 30 || y > RTOP + RMH - 30) return;
+        const w = cx.measureText(l.t).width + 36;
+        pill(x - w / 2, y - 25, w, 50, 25, 'rgba(38,33,29,.78)'); cx.fillStyle = '#fff'; cx.fillText(l.t, x, y + 11);
+      });
+    }
     // 構件計數
     const total = units.length, cnt = `構件 ${shown} / ${total}`;
     cx.font = `600 34px ${FONT}`; const cw = cx.measureText(cnt).width + 56;
