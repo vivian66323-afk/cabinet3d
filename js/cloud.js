@@ -99,7 +99,9 @@
     try {
       const st = App.state, path = fileOf(st);
       const up = await upload(path, App.projectJSON(false)); setRev(st.id, up && up.rev);
-      if (lastFile && lastFile !== path && lastFile.includes('__' + st.id + '.json')) { try { await api('files/delete_v2', { path: lastFile }); } catch (e) { /* 舊檔名刪不掉就留著 */ } }
+      /* 改名後刪舊檔。Dropbox 路徑不分大小寫，而從雲端開啟／自動換新版時記下的是全小寫路徑：一定要用小寫比對，
+         否則專案名稱含大寫英文（例：A10）時，會把剛上傳的同一個檔案當成「舊檔名」刪掉，雲端專案就不見了 */
+      if (lastFile && lastFile.toLowerCase() !== path.toLowerCase() && lastFile.toLowerCase().includes('__' + String(st.id).toLowerCase() + '.json')) { try { await api('files/delete_v2', { path: lastFile }); } catch (e) { /* 舊檔名刪不掉就留著 */ } }
       lastFile = path; lastSaved = new Date(); App.dirty = false; App.ui.refresh();
       if (manual) App.toast('已儲存到 Dropbox：' + st.name);
       return true;
