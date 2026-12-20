@@ -64,8 +64,8 @@
       [...walls.keys()].sort((x, y) => x - y).forEach(i => add('wall', walls.get(i)));
       const nm = (rooms[ri] && rooms[ri].name) || '', shell = [...b.floor, ...b.wall, ...b.struct, ...b.opening, ...b.other];
       if (shell.length) shell[0].line = (nm ? nm + '｜' : '') + '地坪與牆體';
-      out.push(...shell);
-      const tail = [...b.mep, ...b.ceil]; if (tail.length) { tail[0].line = (nm ? nm + '｜' : '') + (b.mep.length ? '水電' : '') + (b.mep.length && b.ceil.length ? '、' : '') + (b.ceil.length ? '天花' : ''); late.push(...tail); }
+      shell.forEach(u => { u.ri = ri; u.whole = true; }); out.push(...shell);
+      const tail = [...b.mep, ...b.ceil]; if (tail.length) { tail[0].line = (nm ? nm + '｜' : '') + (b.mep.length ? '水電' : '') + (b.mep.length && b.ceil.length ? '、' : '') + (b.ceil.length ? '天花' : ''); tail.forEach(u => { u.ri = ri; u.whole = true; }); late.push(...tail); }
     });
     // 每座櫃體屬於哪個空間：先看落在哪個房間，房間有分區名稱（room.labels）就歸給最近的那個分區
     const M2 = window.Model, spaces = [], spaceOf = new Map();
@@ -125,7 +125,7 @@
           us = g.children.filter(hasMesh).map(k => mk('cab', [k], name)).filter(Boolean);
           if (us.length) us[0].line = `${pre}${name}｜${us.length} 片`;
         }
-        if (us.length) { first = false; out.push(...us); }
+        if (us.length) { first = false; us.forEach(u => { u.ri = sp.ri; u.space = sp.name; }); out.push(...us); }
       });
     });
     out.push(...late);
@@ -136,11 +136,18 @@
      房間有設分區名稱（room.labels）就用分區的，沒有就用房間名稱放在中心 */
   function roomLabels() {
     const st = window.App.state, out = [];
-    (st.rooms && st.rooms.length ? st.rooms : (st.room ? [st.room] : [])).forEach(r => {
-      if (r.labels && r.labels.length) r.labels.forEach(l => { if (l.text) out.push({ t: l.text, x: l.x, z: l.z }); });
-      else if (r.name && r.points && r.points.length) { const n = r.points.length; out.push({ t: r.name, x: r.points.reduce((a, p) => a + p[0] / n, 0), z: r.points.reduce((a, p) => a + p[1] / n, 0) }); }
+    (st.rooms && st.rooms.length ? st.rooms : (st.room ? [st.room] : [])).forEach((r, ri) => {
+      if (r.labels && r.labels.length) r.labels.forEach(l => { if (l.text) out.push({ t: l.text, x: l.x, z: l.z, ri }); });
+      else if (r.name && r.points && r.points.length) { const n = r.points.length; out.push({ t: r.name, x: r.points.reduce((a, p) => a + p[0] / n, 0), z: r.points.reduce((a, p) => a + p[1] / n, 0), ri }); }
     });
     return out;
+  }
+  // 正在做哪個空間：播放中只有那個空間的名稱清楚顯示，其他的變淡（Vivian 2026-12-20）；還沒開始、暫停在最後或播完時全部清楚
+  const DIM = 0.28;
+  function isCurRoom(l) {
+    if (!playing || shown <= 0 || shown >= units.length) return true;
+    const u = units[shown - 1]; if (u.ri == null || u.ri < 0) return true;
+    return l.ri === u.ri && (u.whole || !u.space || l.t === u.space);
   }
   let roomRaf = 0;
   function roomLoop() {
@@ -148,7 +155,7 @@
     const box = hud.querySelector('#bpRooms'), list = shown > 0 || !playing ? roomLabels() : [], r = hud.getBoundingClientRect();
     while (box.children.length < list.length) box.appendChild(document.createElement('div'));
     while (box.children.length > list.length) box.lastChild.remove();
-    list.forEach((l, i) => { const el = box.children[i], q = V().project(l.x, 0, l.z); el.textContent = l.t; el.hidden = !!q.behind; el.style.left = (q.x - r.left) + 'px'; el.style.top = (q.y - r.top) + 'px'; });
+    list.forEach((l, i) => { const el = box.children[i], q = V().project(l.x, 0, l.z); el.textContent = l.t; el.hidden = !!q.behind; el.style.opacity = isCurRoom(l) ? '1' : String(DIM); el.style.left = (q.x - r.left) + 'px'; el.style.top = (q.y - r.top) + 'px'; });
     roomRaf = requestAnimationFrame(roomLoop);
   }
 
@@ -371,7 +378,8 @@
         const x = (q.x - vr0.left) / vr0.width * RW, y = RTOP + (q.y - vr0.top) / vr0.height * RMH;
         if (y < RTOP + 30 || y > RTOP + RMH - 30) return;
         const w = cx.measureText(l.t).width + 36;
-        pill(x - w / 2, y - 25, w, 50, 25, 'rgba(38,33,29,.78)'); cx.fillStyle = '#fff'; cx.fillText(l.t, x, y + 11);
+        cx.save(); cx.globalAlpha = isCurRoom(l) ? 1 : DIM;
+        pill(x - w / 2, y - 25, w, 50, 25, 'rgba(38,33,29,.78)'); cx.fillStyle = '#fff'; cx.fillText(l.t, x, y + 11); cx.restore();
       });
     }
     // 構件計數
