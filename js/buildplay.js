@@ -54,6 +54,7 @@
         const u = o.userData;
         if (u.isFloor) add('floor', [o]);
         else if (u.wallIndex != null) { if (!walls.has(u.wallIndex)) walls.set(u.wallIndex, []); walls.get(u.wallIndex).push(o); }
+        else if (u.divider) { /* 分區線只是編輯時的提示，不算構件 */ }
         else if (u.structId) add('struct', [o]);
         else if (u.opening) add('opening', [o]);
         else if (u.ceilGroup) { if (o.visible) o.children.forEach(c => add('ceil', [c])); }   // 天花被隱藏時（鏡頭在上方）就不播
@@ -82,6 +83,7 @@
         const pick = list => { let bd = Infinity, r = null; list.forEach(s => { const d = Math.hypot(s.x - F[0], s.z - F[1]); if (d < bd) { bd = d; r = s; } }); return r; };
         sp = pick(cand.filter(seen)) || pick(cand);
       }
+      { const zs = ri >= 0 && M2.roomZones ? M2.roomZones(rooms[ri]) : [], hit = zs.find(z => z.name && M2.pointInPoly(cab.x, cab.z, z.pts)), z = hit && cand.find(s => s.name === hit.name); if (z) sp = z; }   // 房間有畫分區線：櫃子中心落在哪一區就是哪一區
       if (cab.zone) { const z = spaces.find(s => s.name === cab.zone); if (z) sp = z; }   // 櫃子有指定分區（cab.zone＝分區名稱）就照指定的
       spaceOf.set(cab.id, sp);
     });

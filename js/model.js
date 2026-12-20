@@ -384,6 +384,59 @@
     }
     return null;
   }
+  /* ---------- 空間分區（看不到牆的切割） ----------
+     room.dividers = [{ id, pts:[[x,z],…] }]：分區線，頭尾落在牆線或別條分區線上，不蓋牆、平面圖不畫。
+     例：客廳那一間其實是客廳＋主臥＋更衣室，中間沒有隔牆，但各有各的用途、面積（Vivian 2026-12-20）。
+     分區名稱沿用 room.labels（落在哪一塊就是那一塊的名稱）。 */
+  function onPoly(P, p, tol = 30) {
+    const n = P.length; let best = null;
+    for (let i = 0; i < n; i++) {
+      const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+      const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L, d = Math.abs((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) / L;
+      if (d <= tol && t >= -tol && t <= L + tol && (!best || d < best.d)) { const tt = Math.max(0, Math.min(L, t)); best = { i, t: tt, d, p: [Math.round(a[0] + dx / L * tt), Math.round(a[1] + dz / L * tt)] }; }
+    }
+    return best;
+  }
+  function splitPoly(P, path) {
+    const n = P.length, a = onPoly(P, path[0]), b = onPoly(P, path[path.length - 1]); if (!a || !b) return null;
+    const mid = path.slice(1, -1), walk = (from, to) => { const out = []; if (from.i === to.i && from.t < to.t) return out; let k = (from.i + 1) % n; for (let c = 0; c < n; c++) { out.push(P[k]); if (k === to.i) break; k = (k + 1) % n; } return out; };
+    const clean = q => q.filter((p, i) => { const o = q[(i + q.length - 1) % q.length]; return Math.hypot(p[0] - o[0], p[1] - o[1]) > 1; });
+    const A = clean([a.p, ...walk(a, b), b.p, ...mid.slice().reverse()]), B = clean([b.p, ...walk(b, a), a.p, ...mid]);
+    if (A.length < 3 || B.length < 3 || Math.abs(polyArea(A)) < 1e4 || Math.abs(polyArea(B)) < 1e4) return null;
+    return [A, B];
+  }
+  function zonePolys(room) {
+    let polys = [room.points.map(p => p.slice())];
+    (room.dividers || []).forEach(dv => { for (let k = 0; k < polys.length; k++) { const s = dv.pts && dv.pts.length >= 2 && splitPoly(polys[k], dv.pts); if (s) { polys.splice(k, 1, s[0], s[1]); return; } } });
+    return polys;
+  }
+  // 各分區：外框、名稱（取落在裡面的 room.labels）、面積、周長、中心。沒有分區線回傳空陣列
+  function roomZones(room) {
+    if (!room || !room.points || !(room.dividers || []).length) return [];
+    const labels = room.labels || [], used = new Set();
+    const zs = zonePolys(room).map(pts => {
+      const A = polyArea(pts); let cx = 0, cz = 0, per = 0;
+      pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], f = p[0] * q[1] - q[0] * p[1]; cx += (p[0] + q[0]) * f; cz += (p[1] + q[1]) * f; per += Math.hypot(q[0] - p[0], q[1] - p[1]); });
+      const s = pts.reduce((m, p, i) => { const q = pts[(i + 1) % pts.length]; return m + (p[0] * q[1] - q[0] * p[1]); }, 0) / 2 || 1;
+      const li = labels.findIndex((l, i) => !used.has(i) && l.text && pointInPoly(l.x, l.z, pts)); if (li >= 0) used.add(li);
+      return { pts, li, name: li >= 0 ? labels[li].text : '', area: Math.abs(A), perimeter: per, cx: cx / (6 * s), cz: cz / (6 * s) };
+    });
+    zs.sort((p, q) => (p.li < 0 ? 1e6 : p.li) - (q.li < 0 ? 1e6 : q.li));
+    let k = 0; zs.forEach(z => { if (!z.name) z.auto = '分區 ' + (++k); });
+    return zs;
+  }
+  // 游標點貼到最近的分區邊界（牆線或既有分區線）
+  function zoneEdgeSnap(room, p, tol = 60) { let best = null; zonePolys(room).forEach(P => { const r = onPoly(P, p, tol); if (r && (!best || r.d < best.d)) best = r; }); return best ? best.p : null; }
+  function addDivider(room, path) {
+    path = (path || []).map(p => [Math.round(p[0]), Math.round(p[1])]);
+    if (path.length < 2) return { err: '分區線至少要兩個點' };
+    const a = zoneEdgeSnap(room, path[0]), b = zoneEdgeSnap(room, path[path.length - 1]);
+    if (!a || !b) return { err: '分區線的起點和終點都要點在牆線（或另一條分區線）上' };
+    path[0] = a; path[path.length - 1] = b;
+    if (!zonePolys(room).some(P => splitPoly(P, path))) return { err: '這條線沒有把空間切成兩塊（頭尾要落在同一個分區的邊上）' };
+    (room.dividers = room.dividers || []).push({ id: uid('dv'), pts: path });
+    return { ok: true };
+  }
   function reshapeRoom(room, path) {
     path = (path || []).map(p => [Math.round(p[0]), Math.round(p[1])]);
     if (path.length < 2) return { err: '至少要點兩個點' };
@@ -1803,6 +1856,12 @@
       // 門窗配件
       wall.openings.forEach(o => buildOpening(g, wi, o, Tk, H, i));
     });
+    // 分區線（看不到牆的切割）：只在 3D 地板上畫一條金色虛線當提示，平面圖不畫
+    (room.dividers || []).forEach(dv => {
+      const lg = new THREE.BufferGeometry().setFromPoints(dv.pts.map(p => new THREE.Vector3(p[0], 4, p[1])));
+      const ln = new THREE.Line(lg, new THREE.LineDashedMaterial({ color: 0xc9a45c, dashSize: 140, gapSize: 90 })); ln.computeLineDistances();
+      ln.userData.divider = dv.id; ln.userData.isEdge = true; g.add(ln);
+    });
     // 樑柱（跟牆同色；選取中的標成淺藍）
     structBoxes(room).forEach(b => {
       const pl = polyArea(b.poly) < 0 ? b.poly.slice().reverse() : b.poly;
@@ -2137,7 +2196,7 @@
 
   window.Model = {
     init(T) { THREE = T; },
-    outline2D, onInner, reshapeRoom, outerRing, onOuter, joinPath, markShared, uid, structBoxes, structName, wallPush, wallJog, rowsWithFiller, genShelves, createCabinet, footprint, footDepth, DOOR_STYLES, DOOR_STYLE_GROUPS, DOOR_COLORS, WIN_STYLES, FRAME_COLORS, CURTAIN_STYLES, CURTAIN_COLORS, LAMP_COLORS, GLASS_TYPES, ALU_COLORS, glassMat,
+    outline2D, onInner, roomZones, zoneEdgeSnap, addDivider, reshapeRoom, outerRing, onOuter, joinPath, markShared, uid, structBoxes, structName, wallPush, wallJog, rowsWithFiller, genShelves, createCabinet, footprint, footDepth, DOOR_STYLES, DOOR_STYLE_GROUPS, DOOR_COLORS, WIN_STYLES, FRAME_COLORS, CURTAIN_STYLES, CURTAIN_COLORS, LAMP_COLORS, GLASS_TYPES, ALU_COLORS, glassMat,
     createRoom, rectRoom, wallInfo, roomMeasure, wallName, polyArea, pointInPoly, isModified, cabName,
     rowLip, OPEN_ROW, E_FRONT, buildCabinet, buildRoom, triShape, getMat, clearMatCache, clearSwatchTex, grainOf, imgGrainOf, floorDef, deskGeom, resizeCabinet, handleOf, handleEdge, insetPos, counterOver, deskHoles, isCounterAppl, toLocal, toWorld
   };

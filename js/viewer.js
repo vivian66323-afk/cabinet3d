@@ -1725,7 +1725,7 @@
     // 追蹤參考點：已畫的點＋既有空間牆角
     const refs = pts.map((q, i) => ({ q, name: i === 0 ? '起點' : `第 ${i + 1} 點` }));
     allRooms().forEach(rm => rm.points.forEach(q => refs.push({ q, name: '牆角' })));
-    const ROOMDRAW = !V.lineTarget || V.lineTarget === 'room', RWALL = V.lineTarget === 'rwall' && !!room;
+    const ROOMDRAW = !V.lineTarget || V.lineTarget === 'room', RWALL = (V.lineTarget === 'rwall' || V.lineTarget === 'divider') && !!room;
     if (ROOMDRAW) allRooms().forEach(rm => M().outerRing(rm).forEach(q => refs.push({ q: [Math.round(q[0]), Math.round(q[1])], name: '舊牆外角' })));   // 新房間接在舊牆外側
     if (room && window.Ceiling && V.lineTarget && V.lineTarget !== 'room' && !/^ol:/.test(V.lineTarget)) refs.push(...window.Ceiling.snapRefs(room));   // 既有天花／燈具／鋁槽燈的點
     // 1. 起點（封閉）
@@ -1821,7 +1821,7 @@
   const SURF_TARGET = /^(fx:|row:|grid:|strip|track|supply|ret|acsys)/;
   function drawY(x, z) {
     const t = V.lineTarget, r = App.state && App.state.room;
-    if (V.tool !== 'line' || !t || t === 'room' || /^(ol:|col$|sbeam$|rwall$)/.test(t) || !r || !window.Ceiling) return 0;
+    if (V.tool !== 'line' || !t || t === 'room' || /^(ol:|col$|sbeam$|rwall$|divider$)/.test(t) || !r || !window.Ceiling) return 0;
     const C = window.Ceiling;
     if (SURF_TARGET.test(t) && x != null) return C.heightAt(r, x, z);
     return C.ensure(r).h;
@@ -1845,10 +1845,17 @@
   function lineClick() {
     const g = drawPoint(); if (!g) return;
     const r = inferPoint(g, draw.pts[draw.pts.length - 1]);
-    if (r.close && V.lineTarget !== 'rwall') { finishLine(); return; }
+    if (r.close && V.lineTarget !== 'rwall' && V.lineTarget !== 'divider') { finishLine(); return; }
     draw.pts.push(r.p);
     redrawLine();
     if ((!V.lineTarget || V.lineTarget === 'room') && V.lineRoomMode !== 'replace' && draw.pts.length >= 3 && joinOld(draw.pts)) { finishLine(); return; }   // 頭尾都接在舊牆外側：自動封閉、共用舊牆
+    if (V.lineTarget === 'divider') {   // 分區線：第一點要在牆線（或另一條分區線）上；之後再點到牆線／分區線上就完成
+      const rm = App.state.room, last = draw.pts[draw.pts.length - 1], sp = rm && M().zoneEdgeSnap(rm, last);
+      if (draw.pts.length === 1 && !sp) { draw.pts.pop(); redrawLine(); App.toast('起點請點在牆線上（或另一條分區線上）'); return; }
+      if (sp) { last[0] = sp[0]; last[1] = sp[1]; }
+      if (draw.pts.length >= 2 && sp) { const pts = draw.pts.slice(); V.cancelLine(); V.setTool('select'); App.ui.finishDivider(pts); }
+      return;
+    }
     if (V.lineTarget === 'rwall') {   // 新增牆面：第一點要在牆線上；之後點回牆線上就完成
       const rm = App.state.room, last = draw.pts[draw.pts.length - 1], on = rm && M().onInner(rm, last);
       if (draw.pts.length === 1 && !on) { draw.pts.pop(); redrawLine(); App.toast('起點請點在這個房間的牆線上（牆角或牆面上任一點）'); return; }
@@ -1931,6 +1938,7 @@
     return null;
   }
   function finishLine() {
+    if (V.lineTarget === 'divider') { const pts = draw.pts.slice(); V.cancelLine(); V.setTool('select'); if (pts.length >= 2) App.ui.finishDivider(pts); return; }
     if (V.lineTarget === 'rwall') { const pts = draw.pts.slice(); V.cancelLine(); V.setTool('select'); if (pts.length >= 2) App.ui.finishRoomWall(pts); return; }
     // 雙擊完成時最後一點會被點兩次；去掉重疊的點（含與起點重疊的終點），避免出現 0 長度的牆
     const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1;
@@ -2035,6 +2043,7 @@
     if (t === 'line' && V.lineTarget !== 'room') hints.line = { zone: '畫降板區：在平面上點各轉角，點回起點或按「完成封閉」結束', raise: '畫灑水頭下高區：點各轉角，點回起點結束', beam: '畫包樑：點樑的起點與終點（中心線）', strip: '畫鋁槽燈：點燈的起點與終點' }[V.lineTarget] || hints.line;
     if (t === 'line' && V.lineTarget === 'col') hints.line = '放柱：點柱子的位置（靠近牆角會自動貼齊牆面），可連續點；Esc 結束';
     if (t === 'line' && V.lineTarget === 'sbeam') hints.line = '畫樑：點樑的起點與終點（樑中心線）';
+    if (t === 'line' && V.lineTarget === 'divider') hints.line = '畫分區線：從牆線上點起點，拉到另一面牆線上就完成（中間可以轉折）；這條線不會蓋牆，只是把空間分成兩區；Esc 取消';
     if (t === 'line' && V.lineTarget === 'rwall') hints.line = '新增牆面：從這個房間的牆線上起點，畫出新牆的走向，最後點回牆線上就完成（原本那一段會被換掉）；Esc 取消';
     if (t !== 'place') App.status(hints[t] || '');
     App.ui && App.ui.syncToolbar();
