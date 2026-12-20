@@ -365,25 +365,77 @@
   function recLoop() { recRaf = 0; if (!recOn) return; drawStage(); recRaf = requestAnimationFrame(recLoop); }
 
   function stopRec() { clearTimeout(recEnd); if (recorder && recorder.state !== 'inactive') recorder.stop(); }
+  function saveVideo(blob, ext) {
+    const d = new Date(), p = n => String(n).padStart(2, '0'), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `菩語_建造動畫_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    window.App.toast('影片已下載：' + a.download);
+  }
+  /* 標準 MP4 錄影（WebCodecs＋mp4-muxer）：固定 30 格／秒、H.264、索引在檔頭、附一條無聲音軌。
+     瀏覽器內建的 MediaRecorder 存出來是「分段式 MP4」（沒有總長度、格數不固定、沒有音軌），剪輯軟體和社群上傳常常讀不了，所以改成自己一格一格編。
+     回傳的物件和 MediaRecorder 一樣有 state／stop()；瀏覽器不支援時回傳 null，由呼叫端退回 MediaRecorder */
+  async function mp4Recorder() {
+    const FPS = 30, SR = 44100, W = cv2.width, H = cv2.height;
+    const vcfg = { codec: 'avc1.640028', width: W, height: H, bitrate: 10e6, framerate: FPS };
+    const acfg = { codec: 'mp4a.40.2', sampleRate: SR, numberOfChannels: 2, bitrate: 96000 };
+    let audioOK = false;
+    try {
+      if (!window.VideoEncoder || !window.VideoFrame || !(await VideoEncoder.isConfigSupported(vcfg)).supported) return null;
+      await window.Lazy.load('mp4mux');
+      if (!window.Mp4Muxer) return null;
+      audioOK = !!window.AudioEncoder && !!window.AudioData && (await AudioEncoder.isConfigSupported(acfg)).supported;
+    } catch (e) { return null; }
+    const MM = window.Mp4Muxer;
+    const muxer = new MM.Muxer({ target: new MM.ArrayBufferTarget(), fastStart: 'in-memory', video: { codec: 'avc', width: W, height: H, frameRate: FPS }, ...(audioOK ? { audio: { codec: 'aac', sampleRate: SR, numberOfChannels: 2 } } : {}) });
+    let failed = null, n = 0;
+    const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { failed = e; } });
+    venc.configure(vcfg);
+    const t0 = performance.now();
+    // 照實際經過的時間補格：時間戳一律是 n/30 秒，畫面來不及更新就重複上一格，確保格數固定
+    const tick = () => {
+      if (failed || venc.state !== 'configured') return;
+      const want = Math.floor((performance.now() - t0) * FPS / 1000) + 1;
+      for (let k = 0; n < want && k < 6; k++, n++) { const f = new VideoFrame(cv2, { timestamp: Math.round(n * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: n % 60 === 0 }); f.close(); }
+    };
+    tick();
+    const timer = setInterval(tick, 1000 / 60);
+    const rec = { state: 'recording', mp4: true };
+    rec.stop = async function () {
+      if (rec.state === 'inactive') return; rec.state = 'inactive'; clearInterval(timer);
+      try {
+        tick(); await venc.flush(); venc.close();
+        if (failed) throw failed;
+        if (audioOK) {   // 無聲音軌，長度和畫面一樣
+          const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => { failed = e; } });
+          aenc.configure(acfg);
+          const total = Math.ceil(n / FPS * SR);
+          for (let s = 0; s < total; s += SR) { const fr = Math.min(SR, total - s), ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: fr, numberOfChannels: 2, timestamp: Math.round(s / SR * 1e6), data: new Float32Array(fr * 2) }); aenc.encode(ad); ad.close(); }
+          await aenc.flush(); aenc.close();
+          if (failed) throw failed;
+        }
+        muxer.finalize();
+        saveVideo(new Blob([muxer.target.buffer], { type: 'video/mp4' }), 'mp4');
+      } catch (e) { console.error(e); window.App.toast('影片存檔失敗：' + (e && e.message || e)); }
+      recorder = null; syncStage();
+    };
+    return rec;
+  }
   B.record = async function () {
     if (recorder) { stopRec(); return; }
     if (!recOn) return;
-    const mime = window.MediaRecorder && ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
-    if (!mime) { window.App.toast('這個瀏覽器不支援直接錄成影片檔，請改用螢幕錄影（Win＋Alt＋R）'); return; }
     if (playing) finish();
-    const rec = new MediaRecorder(cv2.captureStream(30), { mimeType: mime, videoBitsPerSecond: 12e6 });
-    chunks = [];
-    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    rec.onstop = () => {
-      recorder = null; syncStage();
-      const ext = mime.indexOf('mp4') > 0 ? 'mp4' : 'webm', d = new Date(), p = n => String(n).padStart(2, '0');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(chunks, { type: mime.split(';')[0] }));
-      a.download = `菩語_建造動畫_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      window.App.toast('影片已下載：' + a.download);
-    };
-    recorder = rec; rec.start(500); syncStage();
+    let rec = await mp4Recorder();
+    if (!rec) {   // 舊瀏覽器：退回 MediaRecorder（存出來是分段式 MP4 或 WebM）
+      const mime = window.MediaRecorder && ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
+      if (!mime) { window.App.toast('這個瀏覽器不支援直接錄成影片檔，請改用螢幕錄影（Win＋Alt＋R）'); return; }
+      rec = new MediaRecorder(cv2.captureStream(30), { mimeType: mime, videoBitsPerSecond: 12e6 });
+      chunks = [];
+      rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = () => { recorder = null; syncStage(); saveVideo(new Blob(chunks, { type: mime.split(';')[0] }), mime.indexOf('mp4') > 0 ? 'mp4' : 'webm'); };
+      rec.start(500);
+    }
+    recorder = rec; syncStage();
     await B.play();
   };
 

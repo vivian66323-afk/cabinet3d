@@ -25,7 +25,8 @@
     'js/dxf.js': '20261221a',
     'js/dxfin.js': '20261108a',
     'js/airender.js': '20261007x',
-    'js/swatchadmin.js': '20261007x'
+    'js/swatchadmin.js': '20261007x',
+    'js/vendor/mp4-muxer.js': '5.2.2'
   };
   // 資料組：files 依序執行；after 在全部執行完後呼叫（併入 DATA／色板庫）；isolate＝執行期間暫時清空該全域變數，只收集這組新增的內容
   const PACKS = {
@@ -43,6 +44,7 @@
     airender: { label: '3D 渲染模組', files: ['js/airender.js'] },
     dxf: { label: 'DXF 施工圖模組', files: ['js/dxf.js'] },
     dxfin: { label: 'DXF 底圖模組', files: ['js/dxf.js', 'js/dxfin.js'] },
+    mp4mux: { label: '影片封裝模組', files: ['js/vendor/mp4-muxer.js'] },
     swatchadmin: { label: '色板維護模組', files: ['js/swatchadmin.js'] }
   };
   const CATALOG = ['ikea', 'muji', 'bear', 'lamps'];   // 左側型錄面板用到的四組
