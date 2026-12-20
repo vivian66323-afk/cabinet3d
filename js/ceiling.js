@@ -171,7 +171,7 @@
     };
     // 間接光光暈貼圖：靠牆最亮，往室內漸淡到透明
     const glowTex = col => { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const x = cv.getContext('2d'), k = new THREE.Color(col), rgb = [k.r, k.g, k.b].map(v => Math.round(v * 255)).join(','); const gr = x.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(' + rgb + ',0.95)'); gr.addColorStop(0.45, 'rgba(' + rgb + ',0.55)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); x.fillStyle = gr; x.fillRect(0, 0, 4, 64); return new THREE.CanvasTexture(cv); };
-    const holes = c.zones.filter(z => z.pts && z.pts.length >= 3 && !C.isLedge(z)).map(z => z.pts);   // 層板燈槽不挖天花
+    const holes = c.zones.filter(z => z.pts && z.pts.length >= 3 && !C.isLedge(z)).map(z => offsetPoly(z.pts, 1));   // 層板燈槽不挖天花。洞往內縮 1mm：洞的邊剛好貼在牆線上時三角化會破出一塊三角形的洞
     // 點選標記：該段建出的物件都掛上 userData.ceilPick，3D 點選時用來找回是哪一塊天花／哪個設備
     const tag = (pk, fn) => { const k0 = g.children.length; fn(); for (let i = k0; i < g.children.length; i++) g.children[i].userData.ceilPick = pk; };
     tag({ kind: 'base' }, () => slab(room.points, holes, c.h));
