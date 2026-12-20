@@ -1715,12 +1715,12 @@
     floor.position.y = 0.5;
     floor.userData.isFloor = true;
     g.add(floor);
-    const H = room.height, Tk = room.thickness;
+    const RH = room.height, Tk = room.thickness, wallH = w => w.lowH > 0 ? Math.min(w.lowH, RH) : RH;   // wall.lowH＝矮牆高度（例：陽台女兒牆 1200），沒設就是到頂
     pts.forEach((_, i) => {
       const wi = wallInfo(room, i);
       const wall = room.walls[i];
       if (wall.off) return;   // 已刪除的牆面：不蓋牆、不畫門窗
-      const L = wi.len;
+      const L = wi.len, H = wallH(wall);
       // 外框 + 門洞缺口
       const doors = wall.openings.filter(o => o.sill <= 1).sort((a, b) => a.offset - b.offset);
       const wins = wall.openings.filter(o => o.sill > 1);
@@ -1765,7 +1765,7 @@
         [p[0] + prev.nOut[0] * Tk + wi.nOut[0] * Tk, p[1] + prev.nOut[1] * Tk + wi.nOut[1] * Tk], [p[0] + wi.nOut[0] * Tk, p[1] + wi.nOut[1] * Tk]];
       if (polyArea(quad) < 0) quad.reverse();
       const cs = new THREE.Shape(); quad.forEach((q, k) => k ? cs.lineTo(q[0], -q[1]) : cs.moveTo(q[0], -q[1]));
-      const cg = new THREE.ExtrudeGeometry(cs, { depth: H, bevelEnabled: false }); cg.rotateX(-Math.PI / 2);
+      const cg = new THREE.ExtrudeGeometry(cs, { depth: Math.max(H, wallH(room.walls[(i - 1 + pts.length) % pts.length])), bevelEnabled: false }); cg.rotateX(-Math.PI / 2);   // 轉角跟著兩面牆裡比較高的那面
       const cm = new THREE.Mesh(cg, wm);
       cm.userData.wallIndex = i; cm.userData.cornerOf = i;
       cm.userData.nOut = wi.nOut; cm.userData.mid = wi.mid;

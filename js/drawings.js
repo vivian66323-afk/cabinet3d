@@ -751,9 +751,28 @@
           const w = M().wallInfo(room, self); return [p[0] + w.nOut[0] * T, p[1] + w.nOut[1] * T];
         };
         const quads = [];
-        room.points.forEach((_, i) => { if (off(i)) return; const wi = M().wallInfo(room, i), q = [wi.p, wi.q, corner(i + 1, i), corner(i, i)]; quads.push([i, q]); poly(q, room.walls[i].locked ? Dr.PEN.wallLock : Dr.PEN.wall, null); });
-        const ln = (a, b) => { const A = P(...a), B = P(...b); pg.line(A[0], A[1], B[0], B[1], 0.35, Dr.PEN.ink); };
-        quads.forEach(([i, q]) => { ln(q[0], q[1]); ln(q[3], q[2]); if (off(i - 1)) ln(q[0], q[3]); if (off(i + 1)) ln(q[1], q[2]); });
+        const ln = (a, b, w) => { const A = P(...a), B = P(...b); pg.line(A[0], A[1], B[0], B[1], w || 0.35, Dr.PEN.ink); };
+        // 矮牆（wall.lowH，例：陽台女兒牆）：沒被剖到，只畫細外框、不填灰；和到頂的牆相接時，轉角那一塊歸到頂的牆
+        const low = j => { const w = room.walls[(j + n) % n]; return !w.off && w.lowH > 0 && w.lowH < room.height; };
+        const anyLow = room.points.some((_, i) => low(i));
+        const outPt = (j, w) => { const p = room.points[(j + n) % n], k2 = M().wallInfo(room, (w + n) % n); return [p[0] + k2.nOut[0] * T, p[1] + k2.nOut[1] * T]; };
+        if (anyLow) room.points.forEach((_, i) => {   // 先畫矮牆
+          if (off(i) || !low(i)) return; const wi = M().wallInfo(room, i);
+          const c0 = low(i - 1) ? corner(i, i) : outPt(i, i), c1 = low(i + 1) ? corner(i + 1, i) : outPt(i + 1, i), q = [wi.p, wi.q, c1, c0];
+          poly(q, '#ffffff', null); ln(q[0], q[1], 0.18); ln(q[3], q[2], 0.18); if (!low(i - 1)) ln(q[0], q[3], 0.18); if (!low(i + 1)) ln(q[1], q[2], 0.18);
+        });
+        room.points.forEach((_, i) => {
+          if (off(i) || (anyLow && low(i))) return; const wi = M().wallInfo(room, i);
+          const q = [wi.p, wi.q, corner(i + 1, i), corner(i, i)];
+          if (!anyLow) { quads.push([i, q]); poly(q, room.walls[i].locked ? Dr.PEN.wallLock : Dr.PEN.wall, null); return; }
+          const pl = [wi.p, wi.q]; if (low(i + 1)) pl.push(outPt(i + 1, i + 1)); pl.push(q[2], q[3]); if (low(i - 1)) pl.push(outPt(i, i - 1));
+          poly(pl, room.walls[i].locked ? Dr.PEN.wallLock : Dr.PEN.wall, null); quads.push([i, q, pl]);
+        });
+        quads.forEach(([i, q, pl]) => {
+          ln(q[0], q[1]); ln(q[3], q[2]); if (off(i - 1)) ln(q[0], q[3]); if (off(i + 1)) ln(q[1], q[2]);
+          if (pl && low(i + 1)) { const e = outPt(i + 1, i + 1); ln(q[1], e); ln(e, q[2]); }
+          if (pl && low(i - 1)) { const e = outPt(i, i - 1); ln(q[0], e); ln(e, q[3]); }
+        });
       }
       room.points.forEach((_, i) => {
         if (room.walls[i].off) return;   // 已刪除的牆面
