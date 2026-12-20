@@ -81,6 +81,19 @@
     V().lineTarget = 'rwall'; UI.action('line');
     App.toast('新增牆面：從這個房間的牆線上點起點，畫出新牆，最後點回牆線上就完成');
   };
+  // 空間分區：畫一條看不到牆的分區線，把目前房間切成兩區
+  UI.startDivider = function () {
+    if (!App.state.room) { App.toast('請先建立空間'); return; }
+    V().lineTarget = 'divider'; UI.action('line');
+    App.toast('畫分區線：從牆線上點起點，拉到另一面牆線上就完成（不會蓋牆）');
+  };
+  UI.finishDivider = function (pts) {
+    const r = App.state.room; if (!r) return;
+    const trial = JSON.parse(JSON.stringify(r)), res = M().addDivider(trial, pts);
+    if (res.err) { App.toast(res.err); return; }
+    App.mutate('新增分區線', x => { M().addDivider(x.room, pts); }, 'room');
+    App.toast('已分成 ' + M().roomZones(App.state.room).length + ' 區；在右邊空間清單幫每一區取名（Ctrl+Z 可復原）');
+  };
   UI.finishRoomWall = function (pts) {
     const r = App.state.room; if (!r) return;
     const trial = JSON.parse(JSON.stringify(r)), res = M().reshapeRoom(trial, pts);   // 先在複本試跑
@@ -154,9 +167,9 @@
         const a = Math.abs(M().polyArea(rm.points)) / 1e6, on = i === st.roomIdx, ms = M().roomMeasure(rm);
         return `<div class="lrow floor-row${on ? ' on' : ''}"><input data-key="rn${i}" data-f="rn${i}" value="${esc(rm.name || '')}" title="房間名稱"><span class="muted" title="地坪面積 · 空間周長 · 牆面面積（已扣門窗洞）">${fa(a, 1)}<br><span style="white-space:nowrap;font-size:11px">周長 ${(ms.perimeter / 1000).toFixed(2)} m · 牆面 ${fa(ms.wallArea / 1e6, 1)}</span></span>
           ${on ? '<span class="muted">目前</span>' : `<button class="btn small" data-a="room-go" data-i="${i}">切換</button>`}
-          <button class="icon-btn del" data-a="room-del" data-i="${i}" title="刪除此房間">${icon('x')}</button></div>`;
+          <button class="icon-btn del" data-a="room-del" data-i="${i}" title="刪除此房間">${icon('x')}</button></div>${M().roomZones(rm).map((z, k) => `<div class="lrow floor-row zone-row" title="分區：沒有隔牆，只是用途不同"><input data-key="zn${i}_${k}" data-f="zn${i}_${k}" value="${esc(z.name)}" placeholder="${z.auto || '分區名稱'}" title="分區名稱"><span class="muted">${fa(z.area / 1e6, 1)}<br><span style="white-space:nowrap;font-size:11px">周長 ${(z.perimeter / 1000).toFixed(2)} m</span></span><span class="muted" style="font-size:11px">分區</span><span></span></div>`).join('')}${(rm.dividers || []).length ? `<div class="zone-tools"><button class="btn small" data-a="divider-undo" data-i="${i}" title="拿掉這個房間最後畫的那一條分區線">拿掉最後一條分區線</button><button class="btn small danger" data-a="divider-clear" data-i="${i}" title="把這個房間的分區線全部拿掉（分區名稱的文字會留著）">取消分區</button></div>` : ''}`;
       }).join('')}</div>
-      <div class="btn-row"><button class="btn small" data-a="room-rect">${icon('rect')}新增矩形房間</button><button class="btn small" data-a="room-line">${icon('line')}繪製新房間</button></div>
+      <div class="btn-row"><button class="btn small" data-a="room-rect">${icon('rect')}新增矩形房間</button><button class="btn small" data-a="room-line">${icon('line')}繪製新房間</button><button class="btn small" data-a="room-divide" title="在目前的房間畫一條看不到牆的分區線：例如客廳那一間其實是客廳＋主臥＋更衣室，中間沒有隔牆。每一區有自己的名稱和面積">${icon('line')}畫分區線</button></div>
       <p class="muted" style="font-size:11.5px;margin:6px 0 0">在 3D 視窗點別的房間的地板或牆面即可切換；繪製時會鎖到底圖的牆線、端點與中點。</p>`;
     }
     if (!r) {
@@ -502,6 +515,10 @@
     if (t.dataset.swq) return;
     if (t.dataset.fn != null) { App.renameFloor(+t.dataset.fn, val); return; }
     { const mr = /^rn(\d+)$/.exec(t.dataset.f || ''); if (mr) { App.renameRoom(+mr[1], val); return; } }
+    { const mz = /^zn(\d+)_(\d+)$/.exec(t.dataset.f || ''); if (mz) {   // 分區改名：名稱存在 room.labels（落在這一區裡的那個文字）；原本沒有就在這一區中心新增一個
+      const ri = +mz[1], z = M().roomZones((App.state.rooms || [])[ri])[+mz[2]]; if (!z) return; const name = String(val || '').trim();
+      App.mutate('分區名稱', x => { const rm = x.rooms[ri]; rm.labels = rm.labels || []; if (z.li >= 0) { if (name) rm.labels[z.li].text = name; else rm.labels.splice(z.li, 1); } else if (name) rm.labels.push({ x: Math.round(z.cx), z: Math.round(z.cz), text: name }); });
+      return; } }
     if (t.dataset.f === 'wedit') return;   // 局部牆面修改的輸入框：按鈕按下時才讀值
     { const ms = /^st-(w|d|rot|x|z|drop|x1|z1|x2|z2)$/.exec(t.dataset.f || ''), q = ms && App.selectedStruct();
       if (ms) {
@@ -668,6 +685,8 @@
     if (a && a.startsWith('ul-')) { window.Underlay.click(a); return; }   // 門片列／層板／門窗的按鈕只有 data-ra／data-sa／data-oa，沒有 data-a
     if (a && a.startsWith('rm-')) { window.RefModel.click(a, b.dataset); return; }
     if (a === 'room-line') { UI.action('line'); return; }
+    if (a === 'room-divide') { UI.startDivider(); return; }
+    if (a === 'divider-undo' || a === 'divider-clear') { const ri = +b.dataset.i; App.mutate(a === 'divider-undo' ? '拿掉分區線' : '取消分區', x => { const rm = x.rooms[ri]; if (a === 'divider-undo') rm.dividers.pop(); else rm.dividers = []; if (!rm.dividers.length) delete rm.dividers; }, 'room'); App.toast('已' + (a === 'divider-undo' ? '拿掉最後一條分區線' : '取消分區') + '（Ctrl+Z 可復原）'); return; }
     if (a === 'room-rebuild-line') { UI.action('line', 'replace'); return; }
     if (a === 'room-del') {   // 刪除整個房間：連房間裡的櫃體／家具
       const ri = b.dataset.i != null ? +b.dataset.i : st.roomIdx, rm = (st.rooms || [])[ri]; if (!rm) return;
