@@ -20,6 +20,7 @@
 
   const B = {};
   B.isActive = () => active;
+  B.orderList = async () => { if (!THREE) THREE = await import('three'); return collect().filter(u => u.line).map(u => u.line); };   // 檢查用：建造動畫的出場順序（每個空間、每座櫃子一行）
 
   function hasMesh(o) { let f = false; o.traverse(c => { if (c.isMesh) f = true; }); return f; }
 
@@ -40,50 +41,92 @@
 
   function collect() {
     const v = V(), src = v.buildParts(), st = window.App.state;
-    const buckets = { floor: [], wall: [], struct: [], opening: [], cab: [], furn: [], lamp: [], mep: [], ceil: [], other: [] };
-    const push = (cat, objs, label, line) => {
-      const parts = objs.map(part).filter(Boolean);
-      if (parts.length) buckets[cat].push({ cat, parts, label: label || CATS[cat][0], line });
-    };
-    src.rooms.forEach(g => {
-      const walls = new Map();
+    /* 順序（Vivian 2026-12-20：「一個空間一個空間 一個櫃子一個櫃子來做」）：
+       ① 空間外殼：一間一間蓋（地坪 → 牆 → 樑柱 → 門窗）
+       ② 櫃體與家具：一個空間做完再換下一個；空間裡沿著整排一座接一座，上面的疊櫃／吊櫃緊跟在下面那座後面
+       ③ 水電、天花：一間一間，放最後（先蓋天花會擋住裡面） */
+    const out = [], rooms = st.rooms && st.rooms.length ? st.rooms : (st.room ? [st.room] : []);
+    const mk = (cat, objs, label, line) => { const parts = objs.map(part).filter(Boolean); return parts.length ? { cat, parts, label: label || CATS[cat][0], line } : null; };
+    const late = [];
+    src.rooms.forEach((g, ri) => {
+      const walls = new Map(), b = { floor: [], wall: [], struct: [], opening: [], other: [], mep: [], ceil: [] }, add = (cat, objs) => { const u = mk(cat, objs); if (u) b[cat].push(u); };
       g.children.forEach(o => {
         const u = o.userData;
-        if (u.isFloor) push('floor', [o]);
+        if (u.isFloor) add('floor', [o]);
         else if (u.wallIndex != null) { if (!walls.has(u.wallIndex)) walls.set(u.wallIndex, []); walls.get(u.wallIndex).push(o); }
-        else if (u.structId) push('struct', [o]);
-        else if (u.opening) push('opening', [o]);
-        else if (u.ceilGroup) { if (o.visible) o.children.forEach(c => push('ceil', [c])); }   // 天花被隱藏時（鏡頭在上方）就不播
-        else if (u.mepGroup) o.children.forEach(c => push('mep', [c]));
-        else push('other', [o]);
+        else if (u.structId) add('struct', [o]);
+        else if (u.opening) add('opening', [o]);
+        else if (u.ceilGroup) { if (o.visible) o.children.forEach(c => add('ceil', [c])); }   // 天花被隱藏時（鏡頭在上方）就不播
+        else if (u.mepGroup) o.children.forEach(c => add('mep', [c]));
+        else add('other', [o]);
       });
-      [...walls.keys()].sort((a, b) => a - b).forEach(i => push('wall', walls.get(i)));
+      [...walls.keys()].sort((x, y) => x - y).forEach(i => add('wall', walls.get(i)));
+      const nm = (rooms[ri] && rooms[ri].name) || '', shell = [...b.floor, ...b.wall, ...b.struct, ...b.opening, ...b.other];
+      if (shell.length) shell[0].line = (nm ? nm + '｜' : '') + '地坪與牆體';
+      out.push(...shell);
+      const tail = [...b.mep, ...b.ceil]; if (tail.length) { tail[0].line = (nm ? nm + '｜' : '') + (b.mep.length ? '水電' : '') + (b.mep.length && b.ceil.length ? '、' : '') + (b.ceil.length ? '天花' : ''); late.push(...tail); }
     });
-    // 櫃體：落地的先、吊櫃後；同一層由左到右
-    const cabs = st.cabinets.slice().sort((a, b) => (a.hanging ? 1 : 0) - (b.hanging ? 1 : 0) || (a.y || 0) - (b.y || 0) || a.x - b.x || a.z - b.z);
+    // 每座櫃體屬於哪個空間：先看落在哪個房間，房間有分區名稱（room.labels）就歸給最近的那個分區
+    const M2 = window.Model, spaces = [], spaceOf = new Map();
+    rooms.forEach((r, ri) => { const ls = (r.labels || []).filter(l => l.text); if (ls.length) ls.forEach(l => spaces.push({ ri, name: l.text, x: l.x, z: l.z, cabs: [] })); else spaces.push({ ri, name: r.name || '', x: null, cabs: [] }); });
+    const other = { ri: -1, name: '', cabs: [] };
+    const cross = (a1, a2, b1, b2) => { const d = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return d(a1, a2, b1) * d(a1, a2, b2) < 0 && d(b1, b2, a1) * d(b1, b2, a2) < 0; };
+    const blockers = st.cabinets.filter(c => c.kind !== 'appl' && !c.hanging && (c.y || 0) + c.h >= 1500).map(c => { const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => M2.toWorld(c, sx * c.w / 2, sz * c.d / 2)); return { cab: c, edges: k.map((p, i) => [p, k[(i + 1) % 4]]) }; });
+    st.cabinets.forEach(cab => {
+      let ri = rooms.findIndex(r => r.points && M2 && M2.pointInPoly(cab.x, cab.z, r.points));
+      if (ri < 0) { let bd = Infinity; rooms.forEach((r, i) => (r.points || []).forEach(p => { const d = Math.hypot(p[0] - cab.x, p[1] - cab.z); if (d < bd) { bd = d; ri = i; } })); }
+      const cand = spaces.filter(s => s.ri === ri); let sp = cand[0] || other;
+      if (cand.length > 1) {   // 一個房間分成好幾區：從櫃子「正面站人的位置」看出去，選看得到（中間沒被別的櫃子或牆擋住）而且最近的分區名稱
+        const F = cab.kind === 'appl' ? [cab.x, cab.z] : M2.toWorld(cab, 0, cab.d / 2 + 500), walls = (rooms[ri].points || []).map((p, i, ps) => [p, ps[(i + 1) % ps.length]]);
+        const seen = s => !walls.some(([p, q]) => cross(F, [s.x, s.z], p, q)) && !blockers.some(bk => bk.cab !== cab && bk.edges.some(([p, q]) => cross(F, [s.x, s.z], p, q)));
+        const pick = list => { let bd = Infinity, r = null; list.forEach(s => { const d = Math.hypot(s.x - F[0], s.z - F[1]); if (d < bd) { bd = d; r = s; } }); return r; };
+        sp = pick(cand.filter(seen)) || pick(cand);
+      }
+      if (cab.zone) { const z = spaces.find(s => s.name === cab.zone); if (z) sp = z; }   // 櫃子有指定分區（cab.zone＝分區名稱）就照指定的
+      spaceOf.set(cab.id, sp);
+    });
+    {   // 整排櫃子歸同一個空間：同朝向、左右相鄰的算一排，取這排裡最多座選到的那個空間（沒指定分區的才跟著改）
+      const base = st.cabinets.filter(c => c.kind !== 'appl' && !c.hanging && !((c.y || 0) > 600)), par = new Map(base.map(c => [c, c])), find = c => { while (par.get(c) !== c) c = par.get(c); return c; };
+      base.forEach((p, i) => base.slice(i + 1).forEach(q => { if ((p.rot || 0) !== (q.rot || 0)) return; const r = (p.rot || 0) * Math.PI / 180, dx = q.x - p.x, dz = q.z - p.z, al = Math.abs(dx * Math.cos(r) - dz * Math.sin(r)), pe = Math.abs(dx * Math.sin(r) + dz * Math.cos(r)); if (pe < 150 && Math.abs(al - (p.w + q.w) / 2) < 80) par.set(find(p), find(q)); }));
+      const rows = new Map(); base.forEach(c => { const k = find(c); if (!rows.has(k)) rows.set(k, []); rows.get(k).push(c); });
+      rows.forEach(list => { const cnt = new Map(); list.forEach(c => { const s = spaceOf.get(c.id); cnt.set(s, (cnt.get(s) || 0) + (c.zone ? 100 : 1)); }); let best = null, bn = -1; cnt.forEach((n2, s) => { if (n2 > bn) { bn = n2; best = s; } }); list.forEach(c => { if (!c.zone) spaceOf.set(c.id, best); }); });
+      st.cabinets.forEach(u => { if (u.kind === 'appl' || u.zone || base.indexOf(u) >= 0) return; let bd = Infinity, bb = null; base.forEach(c => { const d = Math.hypot(c.x - u.x, c.z - u.z); if (d < bd) { bd = d; bb = c; } }); if (bb && bd <= Math.max(bb.w, u.w) / 2 + 60) spaceOf.set(u.id, spaceOf.get(bb.id)); });   // 疊在上面的跟著下面那座
+    }
+    st.cabinets.forEach(cab => spaceOf.get(cab.id).cabs.push(cab));
+    // 空間裡的順序：落地的櫃子沿著整排走（找最近的下一座，同一個朝向優先），疊在上面的緊跟著；設備家具排在該空間的櫃子後面
+    const chain = list => {
+      const rest = list.slice(), res = []; if (!rest.length) return res;
+      let cur = rest.reduce((m, c) => (c.x + c.z < m.x + m.z ? c : m), rest[0]);
+      while (cur) { res.push(cur); rest.splice(rest.indexOf(cur), 1); let bd = Infinity, nx = null; rest.forEach(c => { const d = Math.hypot(c.x - cur.x, c.z - cur.z) + ((c.rot || 0) !== (cur.rot || 0) ? 1500 : 0); if (d < bd) { bd = d; nx = c; } }); cur = nx; }
+      return res;
+    };
+    const orderSpace = sp => {
+      const isF = c => c.kind === 'appl', std = sp.cabs.filter(c => !isF(c)), base = std.filter(c => !c.hanging && !((c.y || 0) > 600)), upper = std.filter(c => base.indexOf(c) < 0);
+      const onTop = new Map(), loose = [];
+      upper.forEach(u => { let bd = Infinity, bb = null; base.forEach(c => { const d = Math.hypot(c.x - u.x, c.z - u.z); if (d < bd) { bd = d; bb = c; } }); if (bb && bd <= Math.max(bb.w, u.w) / 2 + 60) { if (!onTop.has(bb)) onTop.set(bb, []); onTop.get(bb).push(u); } else loose.push(u); });
+      const res = []; chain(base).forEach(c => { res.push(c); (onTop.get(c) || []).sort((p, q) => (p.y || 0) - (q.y || 0)).forEach(u => res.push(u)); });
+      res.push(...chain(loose), ...chain(sp.cabs.filter(isF)).sort((p, q) => (p.y || 0) - (q.y || 0)));
+      return res;
+    };
     // 畫面上只顯示平面圖的「編號 N」，不顯示型錄代號或型號（Vivian 2026-12-20）；沒編號的（不列入明細表）只寫櫃體／設備
     const nos = window.Drawings && window.Drawings.cabNumbers ? window.Drawings.cabNumbers(st.cabinets) : new Map();
-    cabs.forEach(cab => {
-      const g = src.cabs.get(cab.id); if (!g) return;
-      const no = nos.get(cab.id), name = no ? `編號 ${no}` : (cab.kind === 'appl' ? '設備' : '櫃體');
-      if (cab.kind === 'appl') {
-        const item = window.DATA && window.DATA.byCode ? window.DATA.byCode[cab.code] : null;
-        const cat = (cab.group || (item && item.group)) === 'lamp' ? 'lamp' : 'furn';
-        push(cat, [g], name, name);
-        return;
-      }
-      const kids = g.children.filter(hasMesh);
-      const before = buckets.cab.length;
-      kids.forEach(k => push('cab', [k], name));
-      const n = buckets.cab.length - before;
-      if (n) buckets.cab[before].line = `${name}｜${n} 片`;
+    [...spaces, other].forEach(sp => {
+      let first = true;
+      orderSpace(sp).forEach(cab => {
+        const g = src.cabs.get(cab.id); if (!g) return;
+        const no = nos.get(cab.id), name = no ? `編號 ${no}` : (cab.kind === 'appl' ? '設備' : '櫃體'), pre = first && sp.name ? sp.name + '｜' : '';
+        let us;
+        if (cab.kind === 'appl') {
+          const item = window.DATA && window.DATA.byCode ? window.DATA.byCode[cab.code] : null;
+          const u = mk((cab.group || (item && item.group)) === 'lamp' ? 'lamp' : 'furn', [g], name, pre + name); us = u ? [u] : [];
+        } else {
+          us = g.children.filter(hasMesh).map(k => mk('cab', [k], name)).filter(Boolean);
+          if (us.length) us[0].line = `${pre}${name}｜${us.length} 片`;
+        }
+        if (us.length) { first = false; out.push(...us); }
+      });
     });
-    const out = [];
-    ['floor', 'wall', 'struct', 'opening', 'cab', 'furn', 'lamp', 'mep', 'ceil', 'other'].forEach(k => {
-      const list = buckets[k]; if (!list.length) return;
-      if (!list[0].line) list[0].line = `${CATS[k][0]} × ${list.length}`;
-      out.push(...list);
-    });
+    out.push(...late);
     return out;
   }
 
