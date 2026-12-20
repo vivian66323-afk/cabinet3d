@@ -322,6 +322,42 @@
   /* ---------- 廚房設備 ---------- */
   const APPL_FILL = { steel: '#c9cdd1', glass: '#2b2f33', white: '#f3f3f1' };
   Dr.applFill = (pg, cab, s) => { const it = D.byCode[cab.code] || {}; return it.finish === 'panel' ? Dr.fill(pg, cab.doorColor, s, true) : APPL_FILL[it.finish] || '#c9cdd1'; };
+  /* 床的平面畫法（軟裝版）：圓角床墊、鼓鼓的枕頭、抱枕、掀一角的棉被、床尾披毯。床頭在局部 z = -d/2。map 把局部座標(mm)換成紙面座標(mm) */
+  Dr.BED_AT = { bed: 1, daybed: 1, kidsbed: 1, cot: 1 };
+  Dr.bedSoft = function (pg, cab, map) {
+    const g = pg.g, k = pg.k, w = cab.w, d = cab.d, hw = w / 2, z0 = -d / 2, z1 = d / 2;
+    if (w < 500 || d < 900) return false;
+    const m = (x, z) => { const q = map(x, z); return [q[0] * k, q[1] * k]; };
+    const M_ = (x, z) => { const q = m(x, z); g.moveTo(q[0], q[1]); }, L_ = (x, z) => { const q = m(x, z); g.lineTo(q[0], q[1]); };
+    const Q_ = (cx, cz, x, z) => { const c = m(cx, cz), q = m(x, z); g.quadraticCurveTo(c[0], c[1], q[0], q[1]); };
+    const C_ = (ax, az, bx, bz, x, z) => { const a = m(ax, az), b = m(bx, bz), q = m(x, z); g.bezierCurveTo(a[0], a[1], b[0], b[1], q[0], q[1]); };
+    const rr = (xa, za, xb, zb, r) => { g.beginPath(); M_(xa + r, za); L_(xb - r, za); Q_(xb, za, xb, za + r); L_(xb, zb - r); Q_(xb, zb, xb - r, zb); L_(xa + r, zb); Q_(xa, zb, xa, zb - r); L_(xa, za + r); Q_(xa, za, xa + r, za); g.closePath(); };
+    // 枕頭／抱枕：四邊往外鼓、四角收尖一點，看起來是軟的
+    const puff = (cx, cz, pw, pd, b) => { const a = cx - pw / 2, e = cx + pw / 2, f = cz - pd / 2, h = cz + pd / 2; g.beginPath(); M_(a, f); Q_(cx, f - b, e, f); Q_(e + b, cz, e, h); Q_(cx, h + b, a, h); Q_(a - b, cz, a, f); g.closePath(); };
+    const ink = '#000000', thin = 0.1 * k, bold = 0.2 * k, fs = () => { g.fillStyle = '#ffffff'; g.fill(); }, st = lw => { g.lineWidth = lw; g.strokeStyle = ink; g.stroke(); };
+    g.save(); g.setLineDash([]); g.lineJoin = 'round'; g.lineCap = 'round';
+    const hb = Math.min(60, d * 0.04), mz = z0 + hb;
+    rr(-hw, z0, hw, mz, 8); fs(); st(bold);                                   // 床頭板
+    rr(-hw + 15, mz, hw - 15, z1, Math.min(90, w * 0.08)); fs(); st(bold);     // 床墊（圓角）
+    // 棉被：上緣微微起伏，右上掀一角
+    const dz = mz + d * 0.3, e = hw - 15, r = Math.min(90, w * 0.08), fold = Math.min(380, w * 0.24);
+    g.beginPath(); M_(-e, dz + 20); C_(-e * 0.5, dz - 25, -e * 0.1, dz + 30, e - fold, dz); L_(e, dz + fold); L_(e, z1 - r); Q_(e, z1, e - r, z1); L_(-e + r, z1); Q_(-e, z1, -e, z1 - r); g.closePath(); fs(); st(thin);
+    g.beginPath(); M_(e - fold, dz); C_(e - fold * 0.75, dz + fold * 0.55, e - fold * 0.45, dz + fold * 0.8, e, dz + fold); L_(e - fold * 0.12, dz + fold * 0.1); g.closePath(); fs(); st(thin);   // 掀起來的被角
+    // 棉被上的兩道軟皺摺
+    g.beginPath(); M_(-e * 0.55, dz + d * 0.12); C_(-e * 0.5, dz + d * 0.22, -e * 0.62, dz + d * 0.3, -e * 0.5, dz + d * 0.4);
+    M_(e * 0.15, dz + d * 0.16); C_(e * 0.22, dz + d * 0.24, e * 0.08, dz + d * 0.3, e * 0.18, dz + d * 0.38); g.lineWidth = thin * 0.8; g.strokeStyle = '#8a8f96'; g.stroke();
+    // 床尾披毯：斜斜披過去，兩側垂到床外一點
+    const tz = z1 - d * 0.2, tw = d * 0.11;
+    g.beginPath(); M_(-hw - 20, tz + 30); C_(-hw * 0.4, tz - 20, hw * 0.3, tz + 35, hw + 20, tz - 10); L_(hw + 20, tz - 10 + tw); C_(hw * 0.3, tz + 35 + tw, -hw * 0.4, tz - 20 + tw, -hw - 20, tz + 30 + tw); g.closePath(); fs(); st(thin);
+    g.beginPath(); for (let i = 1; i <= 3; i++) { const o = tw * i / 4; M_(-hw - 20, tz + 30 + o); C_(-hw * 0.4, tz - 20 + o, hw * 0.3, tz + 35 + o, hw + 20, tz - 10 + o); } g.lineWidth = thin * 0.7; g.strokeStyle = '#9aa0a6'; g.stroke();
+    // 枕頭（雙人床兩顆）＋前面一顆小抱枕
+    const two = w > 1200, pw = Math.min(680, two ? (w - 160) / 2 : w - 160), pd = Math.min(420, d * 0.2), pz = mz + 50 + pd / 2;
+    (two ? [-1, 1] : [0]).forEach(s => { puff(s * (pw / 2 + 25), pz, pw, pd, 22); fs(); st(thin); });
+    const cw = Math.min(400, w * 0.24);
+    (two ? [-0.32, 0.3] : [0.1]).forEach((s, i) => { puff(s * w / 2, pz + pd * 0.42 + (i ? 15 : 0), cw, cw * 0.72, 16); fs(); st(thin); });
+    g.restore();
+    return true;
+  };
   // 家具／設備線稿（Model.outline2D 的投影結果）：先鋪白底再描可見線；map 把局部座標(mm)換成紙面座標(mm)。畫成功回傳 true
   Dr.outline = function (pg, cab, view, map, w, clip, color, ghost) {
     const o = M().outline2D ? M().outline2D(cab, view) : null;
@@ -749,6 +785,7 @@
       const wp = Dr.cabWorldPoly(c);
       if (c.hanging) { poly(wp, null, Dr.PEN.mid, 0.3, [1.6, 1]); const q = wp.map(p => P(...p)); pg.line(q[0][0], q[0][1], q[2][0], q[2][1], 0.15, Dr.PEN.grey, [1.6, 1]); pg.line(q[1][0], q[1][1], q[3][0], q[3][1], 0.15, Dr.PEN.grey, [1.6, 1]); }   // 吊櫃：虛線框＋交叉
       else if (c.kind === 'appl') {
+        if (Dr.BED_AT[c.at] && Dr.bedSoft(pg, c, (X, Z) => P(...M().toWorld(c, X, Z)))) return;   // 床：軟裝畫法（枕頭、棉被、披毯）
         if (Dr.outline(pg, c, 'top', (X, Z) => P(...M().toWorld(c, X, Z)), 0.1)) return;   // 家具：畫實際外形（圓桌、沙發扶手、床頭…）
         poly(wp, '#ffffff', Dr.PEN.ink, 0.3);
         if (c.at === 'sink') { const cut = (D.byCode[c.code] || {}).cut || [c.w - 30, c.d - 30]; poly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => M().toWorld(c, a * (cut[0] - 30) / 2, b * (cut[1] - 30) / 2)), '#ffffff', Dr.PEN.ink, 0.2); }
