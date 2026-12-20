@@ -662,6 +662,8 @@
     for (let i = 0; i <= n; i++) { const x = -hw + 60 + (2 * hw - 120) * i / n, t = (i % 2 ? 1 : -1) * 28, p = W(x - t, -L), q = W(x + t, L); out.push([p[0], p[1], q[0], q[1], false]); }
     return out;
   };
+  /* 高櫃（製圖標準：平面圖在離地 150cm 平切，櫃頂高過 150 的落地櫃畫對角交叉線）。有吊桿的衣櫃改畫吊桿＋衣架，不重複畫交叉 */
+  Dr.isTallCab = cab => !cab.hanging && !cab.rod && cab.kind !== 'appl' && cab.kind !== 'filler' && cab.kind !== 'desk' && cab.kind !== 'tri' && (cab.y || 0) + cab.h >= 1500;
   Dr.cabWorldPoly = function (cab) {
     let pts;
     if (cab.kind === 'desk') pts = M().deskGeom(cab).pts;
@@ -831,7 +833,7 @@
         if (c.at === 'sink') { const cut = (D.byCode[c.code] || {}).cut || [c.w - 30, c.d - 30]; poly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => M().toWorld(c, a * (cut[0] - 30) / 2, b * (cut[1] - 30) / 2)), '#ffffff', Dr.PEN.ink, 0.2); }
         if (c.at === 'hob') [-0.25, 0.25].forEach(kx => { const q = P(...M().toWorld(c, kx * c.w, -c.d * 0.06)); g.beginPath(); g.arc(q[0] * k, q[1] * k, 68 / s * k, 0, Math.PI * 2); g.strokeStyle = '#9aa0a6'; g.lineWidth = 0.3 * k; g.stroke(); });
       }
-      else poly(wp, '#ffffff', Dr.PEN.ink, 0.3);   // 施工圖慣例：櫃體白底細線（色板留在立面與三視圖）
+      else { poly(wp, '#ffffff', Dr.PEN.ink, 0.3); if (Dr.isTallCab(c) && wp.length === 4) { const q = wp.map(p => P(...p)); pg.line(q[0][0], q[0][1], q[2][0], q[2][1], 0.1, Dr.PEN.ink); pg.line(q[1][0], q[1][1], q[3][0], q[3][1], 0.1, Dr.PEN.ink); } }   // 高櫃：對角交叉線。施工圖慣例：櫃體白底細線（色板留在立面與三視圖）
       if (c.kind !== 'tri') {
         const fe = Dr.cabFrontEdge(c).map(([x, z]) => {
           const r = c.rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
