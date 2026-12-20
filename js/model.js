@@ -1026,11 +1026,33 @@
       black: () => new THREE.MeshStandardMaterial({ color: 0x2b2b2d, metalness: 0.5, roughness: 0.55 }),
       mirror: () => new THREE.MeshStandardMaterial({ color: 0xcfd8e0, metalness: 0.95, roughness: 0.05 }),
       fabric: () => new THREE.MeshStandardMaterial({ color: 0xb3a596, roughness: 0.95 }),   // 沙發布面（暖灰）
-      mattress: () => new THREE.MeshStandardMaterial({ color: 0xf5f1ea, roughness: 0.9 })
+      mattress: () => new THREE.MeshStandardMaterial({ color: 0xf5f1ea, roughness: 0.9 }),
+      duvet: () => new THREE.MeshStandardMaterial({ color: 0xe6ded1, roughness: 1 }),      // 棉被（亞麻米）
+      cushion: () => new THREE.MeshStandardMaterial({ color: 0xa9866a, roughness: 1 }),    // 抱枕（焦糖）
+      throwBlanket: () => new THREE.MeshStandardMaterial({ color: 0x8f9a8c, roughness: 1 })   // 披毯（灰綠）
     };
     const k = 'appl_' + name;
     if (!special[k]) special[k] = P[name]();
     return special[k];
+  }
+  // 軟裝用的圓角軟塊（枕頭、棉被、床墊）：方塊的每個頂點往圓角半徑 r 收，沒有硬邊也不畫輪廓線；o.wave 讓上表面有一點布的起伏
+  function softBox(parent, w, h, d, x, y, z, mat, r, o) {
+    o = o || {}; r = Math.max(1, Math.min(r, w / 2, h / 2, d / 2));
+    const seg = o.seg || 10, geo = new THREE.BoxGeometry(w, h, d, seg, Math.max(4, Math.round(seg / 2)), seg), pos = geo.attributes.position, nor = geo.attributes.normal;
+    const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r, cl = (v, m) => Math.max(-m, Math.min(m, v));
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i), cx = cl(px, hx), cy = cl(py, hy), cz = cl(pz, hz);
+      let dx = px - cx, dy = py - cy, dz = pz - cz; const L = Math.hypot(dx, dy, dz);
+      if (L > 1e-6) { dx /= L; dy /= L; dz /= L; nor.setXYZ(i, dx, dy, dz); }
+      let ny = cy + dy * r;
+      if (o.wave && py > 0) ny += o.wave * Math.sin(px / w * 9 + pz / d * 4) * Math.cos(pz / d * 7) * (1 - Math.abs(dy) * 0.3);
+      if (o.puff) ny += (py > 0 ? 1 : -1) * o.puff * Math.cos(cl(px / (w / 2), 1) * Math.PI / 2) * Math.cos(cl(pz / (d / 2), 1) * Math.PI / 2);
+      pos.setXYZ(i, cx + dx * r, ny, cz + dz * r);
+    }
+    if (o.wave || o.puff) geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
+    if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz;
+    m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
   }
   function cyl(g, r, h, x, y, z, mat, seg = 24) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
@@ -1401,13 +1423,21 @@
       return;
     }
     if (cab.at === 'bed' || cab.at === 'daybed' || cab.at === 'kidsbed' || cab.at === 'cot') {
-      // 床組：床架（門板色）＋床墊（白）＋床頭片＋枕頭
-      const wood = getMat(cab.doorColor || '110'), mat = applMat('mattress'), bedH = Math.min(500, h * 0.55);
-      addBox(g, w, bedH * 0.5, d - 60, 0, y0 + bedH * 0.25, 30, wood);
-      addBox(g, w - 40, bedH * 0.45, d - 120, 0, y0 + bedH * 0.5 + bedH * 0.225, 30, mat);
-      addBox(g, w, h - bedH, 60, 0, y0 + bedH + (h - bedH) / 2, -d / 2 + 30, wood);
-      const pw = Math.min(600, (w - 120) / 2);
-      [-1, 1].forEach(k => { if (w > 1200 || k < 0) addBox(g, pw, 100, 400, k * (w > 1200 ? pw / 2 + 20 : 0), y0 + bedH + 50, -d / 2 + 60 + 260, mat); });
+      // 床組（軟裝畫法）：床架＋圓角床墊＋分片軟包床頭＋蓬枕頭、抱枕、有起伏的棉被（反摺一段）＋床尾披毯。床頭在 -z
+      const wood = getMat(cab.doorColor || '110'), mat = applMat('mattress'), fab = applMat('fabric'), duv = applMat('duvet'), cus = applMat('cushion'), thr = applMat('throwBlanket');
+      const bedH = Math.min(500, h * 0.55), hbT = 90, mTop = y0 + bedH * 0.95, mD = d - hbT - 30, mZ = -d / 2 + hbT + mD / 2, small = w <= 1200;
+      softBox(g, w, bedH * 0.5, d - hbT + 10, 0, y0 + bedH * 0.25, hbT / 2 - 5, wood, 30);                                     // 床架
+      softBox(g, w - 40, bedH * 0.45, mD, 0, y0 + bedH * 0.5 + bedH * 0.225, mZ, mat, 70);                                      // 床墊
+      { const n = Math.max(2, Math.round(w / 320)), pw2 = w / n, y1 = y0 + bedH * 0.3, hh = h - bedH * 0.3;                      // 軟包床頭（直向分片）
+        for (let i = 0; i < n; i++) softBox(g, pw2 - 6, hh, hbT, -w / 2 + pw2 * (i + 0.5), y1 + hh / 2, -d / 2 + hbT / 2, fab, 38); }
+      const pw = Math.min(680, (w - 100) / (small ? 1 : 2)), pz = -d / 2 + hbT + 190;
+      (small ? [0] : [-1, 1]).forEach(k => softBox(g, pw, 150, 430, k * (pw / 2 + 15), mTop + 95, pz, mat, 70, { puff: 35, rx: -0.42, seg: 12 }));   // 枕頭（斜靠床頭）
+      (small ? [0] : [-1, 1]).forEach(k => softBox(g, 430, 120, 400, k * (small ? 0 : pw / 2 - 30), mTop + 185, pz + 215, cus, 58, { puff: 30, rx: -1.08, ry: k * 0.12, seg: 12 }));   // 抱枕
+      if (!small) softBox(g, 520, 110, 260, 0, mTop + 75, pz + 430, duv, 54, { puff: 22, rx: -0.6, seg: 12 });                 // 腰枕
+      const dvZ0 = -d / 2 + hbT + mD * 0.36, dvZ1 = d / 2 + 15, dvH = bedH * 0.36 + 70;
+      softBox(g, w + 36, dvH, dvZ1 - dvZ0, 0, mTop + 62 - dvH / 2, (dvZ0 + dvZ1) / 2, duv, 62, { wave: 9, seg: 28 });         // 棉被（蓋過床墊兩側）
+      softBox(g, w + 40, 78, 300, 0, mTop + 68, dvZ0 + 120, mat, 38, { wave: 5, seg: 20 });                                     // 反摺的被頭
+      softBox(g, w + 64, dvH + 26, Math.min(520, mD * 0.26), 0, mTop + 74 - (dvH + 26) / 2, d / 2 - 60 - Math.min(520, mD * 0.26) / 2, thr, 66, { wave: 7, seg: 24 });   // 床尾披毯
       return;
     }
     if (cab.at === 'sofa' || cab.at === 'armchair' || cab.at === 'sofabed') {
