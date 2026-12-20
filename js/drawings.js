@@ -576,6 +576,17 @@
   };
 
   /* ---------- 空間幾何 ---------- */
+  /* 吊衣櫃的平面記號：一支吊桿（沿櫃寬、在櫃深中央）＋一排衣架（短斜線，左右交錯）。回傳世界座標線段 [x1,z1,x2,z2,是否吊桿] */
+  Dr.rodSegs = function (cab) {
+    if (!cab.rod || cab.hanging || cab.kind === 'appl' || cab.kind === 'filler' || cab.kind === 'tri') return [];
+    const hw = cab.w / 2 - 40, L = Math.min(460, cab.d - 120) / 2;
+    if (hw < 100 || L < 80) return [];
+    const W = (x, z) => M().toWorld(cab, x, z), out = [];
+    const a = W(-hw, 0), b = W(hw, 0); out.push([a[0], a[1], b[0], b[1], true]);
+    const n = Math.max(2, Math.round((2 * hw - 120) / 130));
+    for (let i = 0; i <= n; i++) { const x = -hw + 60 + (2 * hw - 120) * i / n, t = (i % 2 ? 1 : -1) * 28, p = W(x - t, -L), q = W(x + t, L); out.push([p[0], p[1], q[0], q[1], false]); }
+    return out;
+  };
   Dr.cabWorldPoly = function (cab) {
     let pts;
     if (cab.kind === 'desk') pts = M().deskGeom(cab).pts;
@@ -753,6 +764,8 @@
         if (!c.hanging && c.kind !== 'appl' && c.fronts.some(r => !M().OPEN_ROW(r.t))) { const ix = (P(c.x, c.z)[0] - (A[0] + Bq[0]) / 2), iy = (P(c.x, c.z)[1] - (A[1] + Bq[1]) / 2), il = Math.hypot(ix, iy) || 1, d = Math.min(0.6, il * 0.15); pg.line(A[0] + ix / il * d, A[1] + iy / il * d, Bq[0] + ix / il * d, Bq[1] + iy / il * d, 0.25, Dr.PEN.ink); }   // 門片線：前緣內側細線
       }
     });
+    // 吊衣櫃：吊桿＋衣架（畫在最後，才不會被上方吊櫃的虛線蓋住）
+    cabs.forEach(c => Dr.rodSegs(c).forEach(sg => { const A = P(sg[0], sg[1]), B = P(sg[2], sg[3]); pg.line(A[0], A[1], B[0], B[1], sg[4] ? 0.25 : 0.12, sg[4] ? Dr.PEN.ink : Dr.PEN.mid); }));
     if (SP) { g.restore(); return s; }
     // 型號標籤最後繪製，避免被吊櫃虛線覆蓋
     if (opts.noCabInfo) { /* 不放任何櫃體文字：編號圈、型號都不畫 */ } else

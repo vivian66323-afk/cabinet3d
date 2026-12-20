@@ -759,6 +759,7 @@
       const ol = !c.hanging && c.kind === 'appl' && window.Model.outline2D ? window.Model.outline2D(c, 'top') : null;   // 家具：畫實際外形
       if (ol) ol.segs.forEach(sg => { const A = T(M().toWorld(c, sg[0], sg[1])), B = T(M().toWorld(c, sg[2], sg[3])); doc.line(A[0], A[1], B[0], B[1], sg[4] || layer !== 'F-APPL' ? layer : 'F-APPL-DET'); });
       else doc.pline(window.Drawings.cabWorldPoly(c).map(T), layer, true, lt);
+      window.Drawings.rodSegs(c).forEach(sg => { const A = T([sg[0], sg[1]]), B = T([sg[2], sg[3]]); doc.line(A[0], A[1], B[0], B[1], layer); });   // 吊衣櫃：吊桿＋衣架
       // 門面方向：前緣加一條門片厚度線
       if (c.kind !== 'desk' && (c.fronts || []).some(r => !window.Model.OPEN_ROW(r.t))) {
         const fe = window.Drawings.cabFrontEdge(c);
