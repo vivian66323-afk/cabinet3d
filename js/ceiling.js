@@ -58,19 +58,24 @@
      ref＝器具參考價（新台幣，Yahoo 拍賣賣家標價，2026-12-22 查；不是官方牌價，官方沒有公開牌價）。cover＝1 連蓋板價，含在 ref 裡。
      img＝官方圖庫的產品照片（直接連結顯示，不存進系統）。 */
   C.OUTLET_SERIES = {
-    glatima: { name: 'GLATIMA', w: 76, h: 127, t: 9, step: 46, plate: 0x6a6b6e, key: 0x8b8c8f, metal: true, src: 'WTGF6101DA', cover: 400,
+    glatima: { name: 'GLATIMA', w: 76, h: 127, t: 9, step: 46, plate: 0x6a6b6e, key: 0x8b8c8f, metal: true, src: 'WTGF6101DA', imgNote: '開關含 2 連鋁合金蓋板（一大兩小）', cover: 400,
       look: '鋁合金髮絲紋薄蓋板，直角、深色金屬感，比另外兩個系列大一圈',
       img: 'https://panasonic.scene7.com/is/image/Panasonic/ast-3073239?fmt=png-alpha&wid=644&hei=644',
+      pics: { sw2: ['3067848', '開關本體（單開、雙開、三開），不含蓋板'], sw3: ['3067848', '開關本體（單開、雙開、三開），不含蓋板'], socket: ['3067862', '接地插座本體，不含蓋板'], tv: ['3067892', '高屏蔽電視端子本體（與 RISNA 共用款），不含蓋板'], usb: ['3067860', 'USB 充電插座本體，不含蓋板'] },
       ref: { sw: 790, sw2: 1227, sw3: 1700, sw3way: 790, socket: 580, socket220: 557, dedicated: 557, tv: 871, net: 615, usb: 996 } },
     risna: { name: 'RISNA', w: 70, h: 120, t: 9, step: 46, plate: 0xf3f1ec, key: 0xfbfaf7, trim: 0xb9905a, src: 'WTRF6101WQ', cover: 71,
       look: '白色圓角弧面蓋板，側邊一圈銅色（或銀色）細飾條',
       img: 'https://panasonic.scene7.com/is/image/Panasonic/ast-3073223?fmt=png-alpha&wid=644&hei=644',
+      pics: { socket: ['3067962', '接地雙插座＋蓋板的組合示意'], tv: ['3067926', '電視插座本體（共用款），不含蓋板'], net: ['3068165', '電視／網路插座本體（與星光共用款），不含蓋板'], usb: ['3067918', 'USB 快充插座本體，不含蓋板'] },
       ref: { sw: 431, sw2: 681, sw3: 1137, sw3way: 431, socket: 166, socket220: 151, dedicated: 151, tv: 167, net: 254, usb: 727 } },
     deco: { name: '星光系列', w: 70, h: 120, t: 9.5, step: 46, plate: 0xf6f6f3, key: 0xffffff, glow: 0xf08a24, src: 'WTDF6101W', cover: 26,
       look: '純白直角平板蓋板，最平價；按鍵側邊有橘色螢光光條',
       img: 'https://panasonic.scene7.com/is/image/Panasonic/ast-3073214?fmt=png-alpha&wid=644&hei=644',
+      pics: { sw2: ['3068146', '開關本體（單開、雙開、三開），不含蓋板'], sw3: ['3068146', '開關本體（單開、雙開、三開），不含蓋板'], socket: ['3068164', '接地插座本體，不含蓋板'], tv: ['3068165', '電視／網路插座本體（共用款），不含蓋板'], net: ['3068165', '電視／網路插座本體（共用款），不含蓋板'], usb: ['3068158', 'USB 充電插座本體，不含蓋板'] },
       ref: { sw: 125, sw2: 191, sw3: 270, sw3way: 125, socket: 130, socket220: 115, dedicated: 115, tv: 138, net: 224, usb: 682 } }
   };
+  // 某系列某品項的產品照片：有該品項的官方照片就用，沒有（例：冷氣插座官方沒放照片）就退回系列的代表照片並註明
+  C.seriesPic = (sk, type) => { const s = C.OUTLET_SERIES[sk]; if (!s) return null; const p = s.pics && s.pics[type]; return p ? { url: 'https://panasonic.scene7.com/is/image/Panasonic/ast-' + p[0] + '?fmt=jpeg&wid=644&hei=644', note: p[1] } : { url: s.img, note: /^(sw|sw3way)$/.test(type) ? (s.imgNote || '單開關含蓋板') : '官方沒有這個品項的照片，先顯示本系列的開關含蓋板', fallback: !/^(sw|sw3way)$/.test(type) }; };
   C.seriesOf = o => (o && o.series && C.OUTLET_SERIES[o.series] && C.OUTLET_SERIES[o.series].ref[o.type] != null) ? C.OUTLET_SERIES[o.series] : null;   // 這個器具有沒有套到系列（電箱、對講機、地插等不適用）
   // 插座選單分組
   C.OUTLET_GROUPS = [['插座', ['socket', 'socket220', 'usb', 'dedicated', 'waterproof', 'floor']], ['開關', ['sw', 'sw2', 'sw3', 'sw3way', 'dimmer']], ['弱電', ['tv', 'net', 'tel', 'speaker', 'intercom', 'doorbell', 'curtain']], ['電箱', ['panel', 'weakbox']]];
@@ -320,7 +325,8 @@
           for (let i = 0; i < n; i++) { const hh = kh / n - 1.2, y = kh / 2 - (kh / n) * (i + 0.5); addBox(grp, kw, hh, 3, 0, y, zf + 1.5, km, true); if (SR.glow) addBox(grp, 2.2, Math.min(18, hh - 8), 0.6, kw / 2 - 4, y, zf + 3.2, new THREE.MeshBasicMaterial({ color: SR.glow }), false); }
         } else {
           addBox(grp, kw, kh, 2.4, 0, 0, zf + 1.2, km, true);
-          if (o.type === 'tv' || o.type === 'net') { const c = new THREE.Mesh(new THREE.CircleGeometry(o.type === 'tv' ? 6 : 8, 14), dk); c.position.set(0, 0, zf + 2.5); grp.add(c); }
+          if (o.type === 'tv') { const c = new THREE.Mesh(new THREE.CircleGeometry(6.5, 16), M2(0xb9bcc0, { metalness: 0.3 })); c.position.set(0, 0, zf + 2.5); grp.add(c); const c2 = new THREE.Mesh(new THREE.CircleGeometry(2, 10), dk); c2.position.set(0, 0, zf + 2.8); grp.add(c2); }   // 電視：F 型接頭（金屬圓環＋中心孔）
+          else if (o.type === 'net') { addBox(grp, 13, 11, 0.6, 0, 0, zf + 2.5, dk, false); addBox(grp, 6, 3, 0.6, 0, -6.5, zf + 2.5, dk, false); }   // 網路：RJ45 方孔＋下方卡榫缺口
           else if (o.type === 'usb') [-9, 9].forEach(dy => addBox(grp, 12, 5, 0.6, 0, dy, zf + 2.5, dk, false));
           else if (o.type === 'socket') [22, -22].forEach(dy => { [-6.3, 6.3].forEach(dx => addBox(grp, 1.8, 8, 0.6, dx, dy + 4, zf + 2.5, dk, false)); const c = new THREE.Mesh(new THREE.CircleGeometry(2.6, 10), dk); c.position.set(0, dy - 9, zf + 2.5); grp.add(c); });
           else { addBox(grp, 8, 1.8, 0.6, -6, 6, zf + 2.5, dk, false); addBox(grp, 1.8, 8, 0.6, 6.3, 6, zf + 2.5, dk, false); const c = new THREE.Mesh(new THREE.CircleGeometry(2.6, 10), dk); c.position.set(0, -8, zf + 2.5); grp.add(c); }   // 冷氣／專用：T 型
