@@ -38,8 +38,12 @@
       <span class="muted ac-spec">冷媒管 ${sp.liq}＋${sp.gas}　L≈${(L / 1000).toFixed(1)}m（${(L / 303).toFixed(1)} 尺）　電源 ${sp.v} ${sp.wire}　無熔絲 ${sp.brk}</span></div>`; }).join('')}</div><p class="muted" style="font-size:11.5px;margin:4px 0 0">按「編輯」可拖曳室內機、室外機與冷媒管轉折點，拖管線中點可新增轉折，「管高」可改走管高度（例如走樑下或貼樓板）。管徑、線徑依常見 R32 分離式估計，以原廠安裝手冊為準。</p>` : ''}
     <div class="sec-title" style="margin-top:10px">電路／弱電 <small>插座、開關、對講機、電箱…點牆邊放置</small></div>
     <div class="kv"><label>類型</label><select data-key="ol-type" data-f="ol-type">${C.OUTLET_GROUPS.map(([gn, l]) => `<optgroup label="${gn}">${l.map(k2 => `<option value="${k2}"${UI.olType === k2 ? ' selected' : ''}>${C.OUTLETS[k2].name}</option>`).join('')}</optgroup>`).join('')}</select>
+      <label>系列</label><select data-key="ol-series" data-f="ol-series" title="開關插座的品牌系列：決定面板的尺寸、外觀和器具參考價"><option value="">通用款（白色 86×86）</option>${Object.entries(C.OUTLET_SERIES).map(([k2, s2]) => `<option value="${k2}"${UI.olSeries === k2 ? ' selected' : ''}>Panasonic ${s2.name}</option>`).join('')}</select>
       <label>高度</label><div class="inline">${num('ol-h', UI.olH != null ? UI.olH : C.OUTLETS[UI.olType].h, 'step="10" min="0" max="2400"')}<span class="unit">mm（H=${Math.round((UI.olH != null ? UI.olH : C.OUTLETS[UI.olType].h) / 10)}）</span></div></div>
-    <div class="btn-row"><button class="btn small" data-a="ol-place">${icon('plus')}點牆邊放置</button><button class="btn small" data-a="ol-undo">退一個</button></div>
+    ${(() => { const s2 = C.OUTLET_SERIES[UI.olSeries]; if (!s2) return ''; const fit = s2.ref[UI.olType] != null, n2 = (r.outlets || []).filter(o => o.series === UI.olSeries).length;
+      const pc = C.seriesPic(UI.olSeries, UI.olType);
+      return `<div class="ol-series-card"><div><img src="${pc.url}" alt="Panasonic ${s2.name} 產品照片" loading="lazy" referrerpolicy="no-referrer"><p class="${pc.fallback ? 'warn' : 'muted'}" style="font-size:10.5px;text-align:center">${pc.note}</p></div><div><b>Panasonic ${s2.name}</b><p>${s2.look}</p><p>1 連蓋板 ${s2.w}×${s2.h}×厚 ${s2.t} mm（2 連 ${s2.w + s2.step}、3 連 ${s2.w + s2.step * 2}）</p>${fit ? `<p>「${C.OUTLETS[UI.olType].name}」器具參考價 <b>NT$ ${s2.ref[UI.olType].toLocaleString()}</b>（含 1 連蓋板）</p>` : `<p class="warn">「${C.OUTLETS[UI.olType].name}」沒有這個系列的款式，放置時會用通用款</p>`}<p class="muted">尺寸：官方規格圖 ${s2.src}；價格：2026-12-22 拍賣實售價，不是官方牌價，也還沒有算進報價</p>${n2 ? `<p class="muted">這個房間已有 ${n2} 處用這個系列</p>` : ''}</div></div>`; })()}
+    <div class="btn-row"><button class="btn small" data-a="ol-place">${icon('plus')}點牆邊放置</button><button class="btn small" data-a="ol-undo">退一個</button><button class="btn small" data-a="ol-series-all" title="把這個房間已經放好的開關、插座，全部改成上面選的系列（電箱、對講機、地插等不適用的不會動）">已放的全部改成這個系列</button></div>
     ${(() => { const rows = C.counts(r, 'power'); return rows.length ? `<div class="list" style="margin-top:6px">${rows.map(x => `<div class="lrow ceil-row"><span>${esc(x.name)}</span><span class="muted">${x.qty} ${x.unit}</span><span></span><button class="icon-btn del" data-a="ol-clear" data-t="${x.t}" data-k="${x.kind}" title="全部刪除">${icon('x')}</button></div>`).join('')}</div>` : ''; })()}
     <div class="sec-title" style="margin-top:10px">迴路 <small>出圖時依迴路顏色區分</small></div>
     <div class="btn-row"><button class="btn small" data-a="ckt-auto">${icon('snap')}自動分迴路</button><select data-key="ckt-newtype" data-f="ckt-newtype" style="width:auto">${Object.entries(C.CKT_TYPES).map(([k2, d]) => `<option value="${k2}"${UI.cktNewType === k2 ? ' selected' : ''}>${k2} ${d.name}</option>`).join('')}</select><button class="btn small" data-a="ckt-add">${icon('plus')}新增迴路</button></div>
@@ -95,11 +99,11 @@
       let n = 0; App.mutate('矩陣 ' + C.FIX[t].name, x => { n = C.addGrid(x.room, t, rect, Math.max(300, +res.data.g), Math.max(0, +res.data.m)).length; }, 'room'); App.toast(`已放置 ${n} 個${C.FIX[t].name}`);
     }
   };
-  UI.fxType = 'dl_small'; UI.cktNewType = 'L'; UI.olType = 'socket'; UI.olH = null;
+  UI.fxType = 'dl_small'; UI.cktNewType = 'L'; UI.olType = 'socket'; UI.olH = null; UI.olSeries = '';
   UI.placeOutlet = function (type, p) {
     const C = window.Ceiling; if (!App.state.room || !C) return;
     const h = UI.olH != null ? UI.olH : C.OUTLETS[type].h;
-    App.mutate('放置 ' + C.OUTLETS[type].name, x => { C.addOutlet(x.room, type, p[0], p[1], h); }, 'room');
+    App.mutate('放置 ' + C.OUTLETS[type].name, x => { C.addOutlet(x.room, type, p[0], p[1], h, UI.olSeries); }, 'room');
     App.status(`已放置 ${C.OUTLETS[type].name}（H=${Math.round(h / 10)}）；繼續點牆邊放置，按「取消」或 Esc 結束`);
   };
   UI.placeFixture = function (type, p) {
@@ -154,6 +158,7 @@
     if (t.dataset.f === 'ckt-newtype') { UI.cktNewType = String(val); return true; }
     if (t.dataset.f === 'ckt-cur') { if (V().cktAssign) { V().cktAssign = String(val); V().updateCeilGrips(); } return true; }
     { const mk = /^ck([convbw])(\d+)$/.exec(t.dataset.f || ''); if (mk) { const i0 = +mk[2], raw = t.value; App.mutate('迴路設定', x => { const ck = x.room.circuits[i0]; if (!ck) return; ({ c: () => { ck.color = raw; }, o: () => { ck.code = String(raw).trim() || ck.code; }, n: () => { ck.name = String(raw).trim() || ck.name; }, v: () => { ck.v = +raw; }, b: () => { ck.brk = raw; }, w: () => { ck.wire = raw; } })[mk[1]](); }, 'room'); if (V().cktAssign) V().updateCeilGrips(); return true; } }
+    if (t.dataset.f === 'ol-series') { UI.olSeries = String(val || ''); UI.refresh(); return true; }
     if (t.dataset.f === 'ol-type') { UI.olType = String(val); UI.olH = null; UI.refresh(); return true; }
     if (t.dataset.f === 'ol-h') { UI.olH = Math.max(0, Math.min(2400, Math.round(+val || 0))); UI.refresh(); return true; }
     { const m1 = /^ac([nkop])(\d+)$/.exec(t.dataset.f || ''); if (m1) { const i0 = +m1[2]; App.mutate('冷氣設定', x => { const ac = x.room.acs[i0]; if (!ac) return; if (m1[1] === 'n') ac.name = String(t.value).trim() || '冷氣'; else if (m1[1] === 'k') ac.kw = +val; else if (m1[1] === 'p') ac.ph = Math.max(300, Math.min(6000, Math.round(+val || 0))); else ac.oy = Math.max(0, Math.round(+val || 0)); }, 'room'); return true; } }
@@ -187,6 +192,9 @@
     if (a === 'ceil-delsel') { V().deleteCeilSel(); return true; }
     if (a === 'ac-add') { UI.startCeilDraw('acsys'); return true; }
     if (a === 'ac-del') { const i0 = +b.dataset.i; App.mutate('刪除冷氣', x => { x.room.acs.splice(i0, 1); }, 'room'); return true; }
+    if (a === 'ol-series-all') { const C2 = window.Ceiling, sk = UI.olSeries, s2 = C2.OUTLET_SERIES[sk]; let n2 = 0;
+      App.mutate('開關插座改系列', x => { (x.room.outlets || []).forEach(o => { if (!s2) { if (o.series) { delete o.series; n2++; } } else if (s2.ref[o.type] != null && o.series !== sk) { o.series = sk; n2++; } }); }, 'room');
+      App.toast(n2 ? `已把 ${n2} 處改成${s2 ? ' Panasonic ' + s2.name : '通用款'}（Ctrl+Z 可復原）` : '沒有需要改的開關插座'); return true; }
     if (a === 'ol-place') { UI.startCeilDraw('ol:' + UI.olType); return true; }
     if (a === 'ol-undo') { if (!(App.state.room.outlets || []).length) { App.toast('沒有可刪除的插座'); return true; } App.mutate('刪除最後一個插座', x => { x.room.outlets.pop(); }, 'room'); return true; }
     if (a === 'ol-clear') {   // 電路／弱電清單除了牆面插座（outlet），也有天花弱電設備（fix：偵煙、灑水頭、攝影機、喇叭、排風扇、暖風機、緊急照明），存在 room.ceiling.fixtures
