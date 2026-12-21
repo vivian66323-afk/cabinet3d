@@ -53,6 +53,25 @@
     panel: { name: '電箱（配電盤）', h: 1800, price: 8000, grp: '電箱', size: [400, 600], depth: 110 },
     weakbox: { name: '弱電箱（網路／電視集中）', h: 1800, price: 3500, grp: '電箱', size: [300, 400], depth: 100 }
   };
+  /* 開關插座的品牌系列（Vivian 2026-12-22：水電設備加 GLATIMA、RISNA、星光系列）。outlet.series＝系列代號，沒設＝通用款。
+     尺寸：Panasonic 台灣官方規格圖（pstw.panasonic.com.tw/catalog/files/dc_shiyou/<型號>.pdf）1 連蓋板 寬×高×厚，每多一連加寬 46。
+     ref＝器具參考價（新台幣，Yahoo 拍賣賣家標價，2026-12-22 查；不是官方牌價，官方沒有公開牌價）。cover＝1 連蓋板價，含在 ref 裡。
+     img＝官方圖庫的產品照片（直接連結顯示，不存進系統）。 */
+  C.OUTLET_SERIES = {
+    glatima: { name: 'GLATIMA', w: 76, h: 127, t: 9, step: 46, plate: 0x6a6b6e, key: 0x8b8c8f, metal: true, src: 'WTGF6101DA', cover: 400,
+      look: '鋁合金髮絲紋薄蓋板，直角、深色金屬感，比另外兩個系列大一圈',
+      img: 'https://panasonic.scene7.com/is/image/Panasonic/ast-3073239?fmt=png-alpha&wid=644&hei=644',
+      ref: { sw: 790, sw2: 1227, sw3: 1700, sw3way: 790, socket: 580, socket220: 557, dedicated: 557, tv: 871, net: 615, usb: 996 } },
+    risna: { name: 'RISNA', w: 70, h: 120, t: 9, step: 46, plate: 0xf3f1ec, key: 0xfbfaf7, trim: 0xb9905a, src: 'WTRF6101WQ', cover: 71,
+      look: '白色圓角弧面蓋板，側邊一圈銅色（或銀色）細飾條',
+      img: 'https://panasonic.scene7.com/is/image/Panasonic/ast-3073223?fmt=png-alpha&wid=644&hei=644',
+      ref: { sw: 431, sw2: 681, sw3: 1137, sw3way: 431, socket: 166, socket220: 151, dedicated: 151, tv: 167, net: 254, usb: 727 } },
+    deco: { name: '星光系列', w: 70, h: 120, t: 9.5, step: 46, plate: 0xf6f6f3, key: 0xffffff, glow: 0xf08a24, src: 'WTDF6101W', cover: 26,
+      look: '純白直角平板蓋板，最平價；按鍵側邊有橘色螢光光條',
+      img: 'https://panasonic.scene7.com/is/image/Panasonic/ast-3073214?fmt=png-alpha&wid=644&hei=644',
+      ref: { sw: 125, sw2: 191, sw3: 270, sw3way: 125, socket: 130, socket220: 115, dedicated: 115, tv: 138, net: 224, usb: 682 } }
+  };
+  C.seriesOf = o => (o && o.series && C.OUTLET_SERIES[o.series] && C.OUTLET_SERIES[o.series].ref[o.type] != null) ? C.OUTLET_SERIES[o.series] : null;   // 這個器具有沒有套到系列（電箱、對講機、地插等不適用）
   // 插座選單分組
   C.OUTLET_GROUPS = [['插座', ['socket', 'socket220', 'usb', 'dedicated', 'waterproof', 'floor']], ['開關', ['sw', 'sw2', 'sw3', 'sw3way', 'dimmer']], ['弱電', ['tv', 'net', 'tel', 'speaker', 'intercom', 'doorbell', 'curtain']], ['電箱', ['panel', 'weakbox']]];
   // 冷氣：room.acs[{id, name, kw, ix, iz, irot, ox, oz, oy, orot, via:[[x,z]]}]
@@ -288,6 +307,26 @@
     room.outlets.forEach(o => {
       const p = C.outletPos(room, o); if (!p) return;
       if (o.type === 'floor') { const m = addBox(g, 120, 6, 120, p.x, 3, p.z, sMat('frameSilver'), false); return; }
+      const SR = C.seriesOf(o);
+      if (SR) {   // 品牌系列：蓋板照官方尺寸，中間是 43.2×92.2 的器具開口；開關一格裡上下排，插座上下兩組
+        const M2 = (c, o2) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.5 }, o2 || {}));
+        const grp = new THREE.Group(); grp.position.set(p.x + p.nx * (SR.t / 2), o.h, p.z + p.nz * (SR.t / 2)); grp.rotation.y = p.rot;
+        const pm = M2(SR.plate, SR.metal ? { metalness: 0.25, roughness: 0.45 } : null), km = M2(SR.key, SR.metal ? { roughness: 0.6 } : { roughness: 0.4 }), dk = M2(0x2b2b2d), zf = SR.t / 2;
+        if (SR.trim) addBox(grp, SR.w + 3, SR.h + 3, SR.t * 0.45, 0, 0, -SR.t * 0.25, M2(SR.trim, { metalness: 0.3, roughness: 0.4 }), false);   // RISNA 的金屬細飾條
+        addBox(grp, SR.w, SR.h, SR.t, 0, 0, 0, pm, true);
+        if (SR.metal) addBox(grp, 0.8, SR.h - 4, 0.4, -SR.w / 2 + 9, 0, zf + 0.2, M2(0x4a4b4e, { metalness: 0.2 }), false);   // GLATIMA 單側一條直線壓紋
+        const kw = 43.2, kh = 92.2, n = { sw2: 2, sw3: 3 }[o.type] || 1;
+        if (/^(sw|sw2|sw3|sw3way|dimmer)$/.test(o.type)) {
+          for (let i = 0; i < n; i++) { const hh = kh / n - 1.2, y = kh / 2 - (kh / n) * (i + 0.5); addBox(grp, kw, hh, 3, 0, y, zf + 1.5, km, true); if (SR.glow) addBox(grp, 2.2, Math.min(18, hh - 8), 0.6, kw / 2 - 4, y, zf + 3.2, new THREE.MeshBasicMaterial({ color: SR.glow }), false); }
+        } else {
+          addBox(grp, kw, kh, 2.4, 0, 0, zf + 1.2, km, true);
+          if (o.type === 'tv' || o.type === 'net') { const c = new THREE.Mesh(new THREE.CircleGeometry(o.type === 'tv' ? 6 : 8, 14), dk); c.position.set(0, 0, zf + 2.5); grp.add(c); }
+          else if (o.type === 'usb') [-9, 9].forEach(dy => addBox(grp, 12, 5, 0.6, 0, dy, zf + 2.5, dk, false));
+          else if (o.type === 'socket') [22, -22].forEach(dy => { [-6.3, 6.3].forEach(dx => addBox(grp, 1.8, 8, 0.6, dx, dy + 4, zf + 2.5, dk, false)); const c = new THREE.Mesh(new THREE.CircleGeometry(2.6, 10), dk); c.position.set(0, dy - 9, zf + 2.5); grp.add(c); });
+          else { addBox(grp, 8, 1.8, 0.6, -6, 6, zf + 2.5, dk, false); addBox(grp, 1.8, 8, 0.6, 6.3, 6, zf + 2.5, dk, false); const c = new THREE.Mesh(new THREE.CircleGeometry(2.6, 10), dk); c.position.set(0, -8, zf + 2.5); grp.add(c); }   // 冷氣／專用：T 型
+        }
+        g.add(grp); return;
+      }
       const d0 = C.OUTLETS[o.type] || {}, sz = d0.size || [86, 86], dp = d0.depth || 8;
       const grp = new THREE.Group(); grp.position.set(p.x + p.nx * (dp / 2), o.h, p.z + p.nz * (dp / 2)); grp.rotation.y = p.rot;
       addBox(grp, sz[0], sz[1], dp, 0, 0, 0, o.type === 'panel' ? new THREE.MeshStandardMaterial({ color: 0xd8d8d4, roughness: 0.6 }) : plate, true);
@@ -377,7 +416,7 @@
     return out;
   };
   C.addAC = function (room, a, b, kw, name, oy) { C.ensure(room); const ac = { id: uid('ac'), name: name || '冷氣', kw: kw || 3.6, ix: Math.round(a[0]), iz: Math.round(a[1]), irot: 0, ox: Math.round(b[0]), oz: Math.round(b[1]), oy: oy || 0, orot: 0, via: [[Math.round(b[0]), Math.round(a[1])]] }; room.acs.push(ac); return ac; };
-  C.addOutlet = function (room, type, x, z, h) { C.ensure(room); const d = C.OUTLETS[type]; if (type === 'floor') { const o = { id: uid('ol'), type, x: Math.round(x), z: Math.round(z), h: 0 }; room.outlets.push(o); return o; } const nw = C.nearestWall(room, x, z); if (!nw) return null; const o = { id: uid('ol'), type, wall: nw.wall, offset: nw.offset, h: h != null ? h : d.h }; room.outlets.push(o); return o; };
+  C.addOutlet = function (room, type, x, z, h, series) { C.ensure(room); const d = C.OUTLETS[type]; if (type === 'floor') { const o = { id: uid('ol'), type, x: Math.round(x), z: Math.round(z), h: 0 }; room.outlets.push(o); return o; } const nw = C.nearestWall(room, x, z); if (!nw) return null; const o = { id: uid('ol'), type, wall: nw.wall, offset: nw.offset, h: h != null ? h : d.h }; if (series && C.OUTLET_SERIES[series] && C.OUTLET_SERIES[series].ref[type] != null) o.series = series; room.outlets.push(o); return o; };
 
   /* ---------- 天花板配置圖 ---------- */
   const PALETTE = ['#2d7dd2', '#d2691e', '#8e44ad', '#27ae60', '#c0392b', '#16a085', '#7f8c8d', '#b7950b'];
