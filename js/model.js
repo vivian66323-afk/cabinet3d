@@ -1934,16 +1934,17 @@
         case 'flush': { const l = addBox(og, w, h, Tk, w / 2, h / 2, Tk / 2, sMat('wall'), false); l.userData.doorLeaf = true; addBox(og, 4, h, Tk + 4, 4, h / 2, Tk / 2, sMat('dark'), false); addBox(og, 4, h, Tk + 4, w - 4, h / 2, Tk / 2, sMat('dark'), false); addBox(og, w, 4, Tk + 4, w / 2, h - 2, Tk / 2, sMat('dark'), false); break; }
         case 'glass': leafOf(w / 2, iw); glassIn(w / 2, iw - 160, ih - 200, cy + 40); knob(w - fw - 90, 1000); break;
         case 'sliding': [0, 1].forEach(i => { const z = Tk / 2 + (i ? 22 : -22), cx = x0 + iw / 4 + iw / 2 * i, pw = iw / 2 + 20; addBox(og, pw, ih, 30, cx, cy, z, fmD); glassIn(cx, pw - 90, ih - 90, cy, z); addBox(og, 30, ih * 0.35, 10, cx + (i ? -pw / 2 + 40 : pw / 2 - 40), cy, z + (i ? 20 : -20), sMat('handle'), false); }); addBox(og, w, 30, fd + 60, w / 2, h + 15, Tk / 2, fmD); break;
-        case 'balcony3': {   // 三合一通風門：鋁框門片，上段玻璃（可開啟通風）＋內側紗網＋外側格柵，下段鋁板
-          const b = 50, lowH = ih * 0.32, gy = cy + lowH / 2, gh = ih - lowH - 2 * b;
-          addBox(og, b, ih, 40, w / 2 - iw / 2 + b / 2, cy, Tk / 2, fmD); addBox(og, b, ih, 40, w / 2 + iw / 2 - b / 2, cy, Tk / 2, fmD);
-          addBox(og, iw, b, 40, w / 2, cy + ih / 2 - b / 2, Tk / 2, fmD); addBox(og, iw, b, 40, w / 2, cy - ih / 2 + lowH + b / 2, Tk / 2, fmD);
-          addBox(og, iw, lowH, 40, w / 2, cy - ih / 2 + lowH / 2, Tk / 2, fmD);   // 下段鋁板
-          const g2 = addBox(og, iw - 2 * b, gh, 6, w / 2, gy + b / 2, Tk / 2, glassMat(gk || 'glass'), false); g2.castShadow = false;   // 玻璃
-          addBox(og, iw - 2 * b, gh, 2, w / 2, gy + b / 2, Tk / 2 - 16, sMat('screen'), false).castShadow = false;   // 紗網（內側）
-          for (let k = 0; k < 5; k++) addBox(og, iw - 2 * b, 12, 12, w / 2, gy + b / 2 - gh / 2 + gh * (k + 0.5) / 5, Tk / 2 + 26, fmD, false);   // 格柵（外側）
-          [-1, 1].forEach(k => addBox(og, 12, gh, 12, w / 2 + k * (iw - 2 * b) / 6, gy + b / 2, Tk / 2 + 26, fmD, false));
-          knob(w - fw - 90, 1000); break; }
+        case 'balcony3': {   // 三合一通風門（對照市售實品）：整扇寬邊鋁框，中間從上到下是通風口——玻璃分上下兩片（可上下拉）＋內側紗網＋外側整面橫格柵，側邊水平把手
+          const b = Math.min(100, iw * 0.14), bt = b, bb = Math.min(180, ih * 0.09), xl = w / 2 - iw / 2, gw = iw - 2 * b, gh = ih - bt - bb, y0 = cy - ih / 2, gcy = y0 + bb + gh / 2;
+          addBox(og, b, ih, 40, xl + b / 2, cy, Tk / 2, fmD); addBox(og, b, ih, 40, xl + iw - b / 2, cy, Tk / 2, fmD);   // 左右直料
+          addBox(og, gw, bt, 40, w / 2, y0 + ih - bt / 2, Tk / 2, fmD); addBox(og, gw, bb, 40, w / 2, y0 + bb / 2, Tk / 2, fmD);   // 上橫料、下橫料（下面較寬）
+          const g2 = addBox(og, gw, gh, 6, w / 2, gcy, Tk / 2, glassMat(gk || 'glass'), false); g2.castShadow = false;   // 玻璃
+          addBox(og, gw, 30, 30, w / 2, gcy, Tk / 2, fmD, false);   // 上下兩片玻璃交接的中橫料
+          addBox(og, gw, gh, 2, w / 2, gcy, Tk / 2 - 14, sMat('screen'), false).castShadow = false;   // 紗網（內側）
+          const n = Math.max(6, Math.round(gh / 150));   // 橫格柵：整面，約每 15 公分一支
+          for (let k = 0; k < n; k++) addBox(og, gw, 55, 10, w / 2, y0 + bb + gh * (k + 0.5) / n, Tk / 2 + 24, fmD, false);
+          [-12, Tk + 12].forEach(z => { addBox(og, 34, 150, 8, xl + iw - b / 2, 1000, z, sMat('handle'), false); addBox(og, 120, 20, 20, xl + iw - b / 2 - 43, 1000, z + (z < 0 ? -18 : 18), sMat('handle'), false); });   // 面板＋水平把手（內外各一）
+          break; }
         case 'aluglass': leafOf(w / 2, iw, 40, fmD); glassIn(w / 2, iw - 140, ih - 160, cy); knob(w - fw - 90, 1000); break;
         case 'aluslim': {   // 細鋁框（25mm）玻璃單開門，可加中橫檔
           const b = 25; addBox(og, b, ih, 36, x0 + b / 2, cy, Tk / 2, fmD); addBox(og, b, ih, 36, x0 + iw - b / 2, cy, Tk / 2, fmD); addBox(og, iw, b, 36, w / 2, cy + ih / 2 - b / 2, Tk / 2, fmD); addBox(og, iw, b, 36, w / 2, cy - ih / 2 + b / 2, Tk / 2, fmD);
