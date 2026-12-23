@@ -624,7 +624,7 @@
       doorBlack: () => new THREE.MeshStandardMaterial({ color: 0x2a2a2c, roughness: 0.5 }),
       doorGray: () => new THREE.MeshStandardMaterial({ color: 0x8e8e8a, roughness: 0.55 }),
       frameBlack: () => new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.5, metalness: 0.3 }),
-      frameIron: () => new THREE.MeshStandardMaterial({ color: 0x4b4f55, roughness: 0.55, metalness: 0.35 }),   // 鐵灰框
+      frameIron: () => new THREE.MeshStandardMaterial({ color: 0x6a6f76, roughness: 0.6, metalness: 0.1 }),   // 鐵灰框
       frameSilver: () => new THREE.MeshStandardMaterial({ color: 0xc4c7cb, roughness: 0.35, metalness: 0.7 }),
       frameWood: () => new THREE.MeshStandardMaterial({ color: 0xb58d62, roughness: 0.6, map: getGrain() }),
       aluChampagne: () => new THREE.MeshStandardMaterial({ color: 0xc8b48a, roughness: 0.35, metalness: 0.7 }),
