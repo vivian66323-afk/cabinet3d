@@ -624,6 +624,7 @@
       doorBlack: () => new THREE.MeshStandardMaterial({ color: 0x2a2a2c, roughness: 0.5 }),
       doorGray: () => new THREE.MeshStandardMaterial({ color: 0x8e8e8a, roughness: 0.55 }),
       frameBlack: () => new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.5, metalness: 0.3 }),
+      frameIron: () => new THREE.MeshStandardMaterial({ color: 0x6a6f76, roughness: 0.6, metalness: 0.1 }),   // 鐵灰框
       frameSilver: () => new THREE.MeshStandardMaterial({ color: 0xc4c7cb, roughness: 0.35, metalness: 0.7 }),
       frameWood: () => new THREE.MeshStandardMaterial({ color: 0xb58d62, roughness: 0.6, map: getGrain() }),
       aluChampagne: () => new THREE.MeshStandardMaterial({ color: 0xc8b48a, roughness: 0.35, metalness: 0.7 }),
@@ -1889,14 +1890,14 @@
   const DOOR_COLORS = [['wood', '原木'], ['walnut', '胡桃'], ['white', '白色'], ['gray', '灰色'], ['black', '黑色'], ...GLASS_TYPES];
   const GLASSY = Object.fromEntries(GLASS_TYPES.map(([k]) => [k, k]));
   const WIN_STYLES = [['slide', '橫拉窗（兩扇）'], ['slide3', '三扇橫拉'], ['fixed', '固定窗（景觀窗）'], ['picture', '中間景觀固定＋兩側推射窗'], ['casement', '推開窗（兩扇）'], ['awning', '推射窗（上懸）'], ['grid', '格子窗']];
-  const FRAME_COLORS = [['white', '白框'], ['silver', '銀框'], ['black', '黑框'], ['wood', '木框']];
+  const FRAME_COLORS = [['white', '白框'], ['silver', '銀框'], ['black', '黑框'], ['iron', '鐵灰框'], ['wood', '木框']];
   const doorMat = c => sMat({ wood: 'doorLeaf', walnut: 'doorWalnut', white: 'doorWhite', gray: 'doorGray', black: 'doorBlack' }[c] || 'doorLeaf');
-  const frameMat = c => sMat({ white: 'frame', silver: 'frameSilver', black: 'frameBlack', wood: 'frameWood' }[c] || 'frame');
+  const frameMat = c => sMat({ white: 'frame', silver: 'frameSilver', black: 'frameBlack', iron: 'frameIron', wood: 'frameWood' }[c] || 'frame');
   function buildOpening(g, wi, o, Tk, H, wallIndex) {
     const og = new THREE.Group();
     const fm = frameMat(o.frame || (o.type === 'door' ? 'white' : 'white'));
     const w = o.width, h = Math.min(o.height, H - o.sill);
-    const fd = Tk + 20, fw = 45;
+    const fd = Tk + 20, fw = o.type === 'window' && o.fw > 0 ? Math.max(20, Math.min(+o.fw, w / 3, h / 3)) : 45;   // 窗框寬可改（o.fw，mm）；沒填＝4.5 公分；門框不受影響
     // 局部：x 沿牆、y 上、z 朝外
     if (o.type === 'door' && o.style === 'open') { /* 門洞：只有牆上的開口，不做門框與門片 */ }
     else if (o.type === 'door') {
