@@ -18,6 +18,7 @@
 
   V.tool = 'select';
   V.wallMode = 'auto';
+  V.hideBeams = false;   // 樑顯示／隱藏：只影響 3D 畫面（樑擋住視線時先藏起來），不動專案資料，圖面與碰撞檢查照舊
   V.ceilMode = 'auto';
   V.ceilEdit = false; V.ceilSel = null; V.cktAssign = null;   // cktAssign：目前指派的迴路 id   // 天花／設備編輯模式：拖曳掣點   // 'auto'：相機在天花下方才顯示；'hide'：永遠隱藏
   V.lineTarget = 'room';   // 畫線工具的對象：room 空間 / zone 降板區 / raise 灑水頭下 / beam 包樑 / strip 鋁槽燈
@@ -568,6 +569,7 @@
     allRooms().forEach(r => {
       const active = r === st.room;
       const g = M().buildRoom(r, { selectedWall: active && App.sel && App.sel.type === 'wall' ? App.sel.index : -1, selectedStruct: App.sel && App.sel.type === 'struct' ? App.sel.id : null });
+      if (V.hideBeams) { const beams = new Set((r.structs || []).filter(q => q.kind === 'beam').map(q => q.id)); g.children.filter(o => beams.has(o.userData.structId)).forEach(o => { g.remove(o); dispose(o); }); }
       g.userData.roomId = r.id; g.traverse(o => { o.userData.roomId = r.id; });
       scene.add(g); roomGroups.push(g);
       if (active) roomGroup = g;
